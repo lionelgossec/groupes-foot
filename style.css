@@ -54,3 +54,25 @@ main{max-width:1250px}
 .manual-controls label{font-weight:700}.manual-controls button{height:40px}
 @media(max-width:700px){.manual-controls{grid-template-columns:1fr 1fr}.manual-controls button{grid-column:1/-1}.generation-options{margin-left:0}.restriction-option{align-self:auto}}
 @media(max-width:520px){.actions{justify-content:stretch}.actions button{flex:1 1 calc(50% - 8px);min-width:0}.manual-controls{grid-template-columns:1fr}.manual-controls button{grid-column:auto}.clean-result .actions button{flex:1 1 100%}}
+
+/* V23: manuel utilisable en portrait, actions toujours accessibles */
+.manual-layout{grid-template-columns:minmax(220px,280px) minmax(0,1fr)}
+.manual-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;min-width:0}
+.manual-group{min-width:0}
+.manual-player{touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.manual-group.drop-target{outline:3px dashed #16a34a;outline-offset:2px;background:#f0fdf4}
+.actions{width:100%;min-width:0;flex-wrap:wrap;justify-content:flex-start}
+.actions button{max-width:100%;white-space:normal}
+@media(max-width:700px){
+  .manual-layout{grid-template-columns:minmax(0,1fr)}
+  .manual-pool{position:static;top:auto}
+  .manual-groups{grid-template-columns:minmax(0,1fr)}
+  .manual-controls{grid-template-columns:minmax(0,1fr)}
+  .manual-controls button{grid-column:auto;width:100%}
+  .manual-editor .subhead{align-items:flex-start}
+  .actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .actions button{width:100%;min-width:0}
+}
+@media(max-width:380px){
+  .actions{grid-template-columns:minmax(0,1fr)}
+}

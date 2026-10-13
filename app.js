@@ -9,11 +9,9 @@ const DEFAULT_LEVELS=[
 ];
 const LEVEL_COLORS=['#22c55e','#3b82f6','#f59e0b','#ef4444','#8b5cf6','#06b6d4','#ec4899','#84cc16','#f97316','#64748b'];
 const GROUP_COLORS=['#2563eb','#16a34a','#f59e0b','#dc2626','#7c3aed','#0891b2','#db2777','#65a30d','#ea580c','#4f46e5'];
-const DEFAULT_PLAYERS=[["Adam OA",4],["Perlin",4],["Nelya",4],["Esteban",4],["Thiago P",4],["Nathan",4],["Raphaël",4],["Amir",4],["Eden",4],["Landry",4],["Léo",3],["Lucas G",3],["Louka",3],["Emir",3],["Siméon",3],["Noa",3],["Adam EG",3],["Enzo",3],["Noé",3],["Naïm B",3],["Ezel",3],["Timéo",3],["Théo D",3],["Warren",2],["Naïm S",2],["Louis",2],["Elyn",2],["Robin",2],["Zayd",2],["Ambre",2],["Noah",1],["Marin",1],["Lucas T",1],["Dino",1],["Khalis",1],["Ethan",1],["Théo W",1],["Clarence",1],["Younoussa",1],["Thiago W",1]];
-const DEFAULT_GOALKEEPERS=new Set([]);
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
-function freshState(){return {players:DEFAULT_PLAYERS.map((x,i)=>({id:i+1,name:x[0],level:x[1],goalkeeper:DEFAULT_GOALKEEPERS.has(x[0]),defender:false,attacker:false,winger:false})),levels:DEFAULT_LEVELS.map(x=>({...x})),rules:[],history:[],postes:{enabled:false,defender:false,attacker:false,winger:false}}}
+function freshState(){return {players:[],levels:DEFAULT_LEVELS.map(x=>({...x})),rules:[],history:[],postes:{enabled:false,defender:false,attacker:false,winger:false}}}
 let root;
 let state;
 let currentFolderId=null;
@@ -299,34 +297,35 @@ function generateLevelGroups(players,n){
   const targets=targetGroupSizes(ordered.length,n);
   const groups=[];let cursor=0;
   for(const size of targets){groups.push(ordered.slice(cursor,cursor+size));cursor+=size;}
-  // Resolve separation rules with swaps that preserve exact group sizes and disturb level order minimally.
-  for(let pass=0;pass<groups.length*4;pass++){
-    let found=false;
-    for(let gi=0;gi<groups.length;gi++){
-      for(let i=0;i<groups[gi].length;i++)for(let j=i+1;j<groups[gi].length;j++){
-        const a=groups[gi][i],b=groups[gi][j];
-        if(!state.rules.some(r=>groupKeyPair(Number(r[0]),Number(r[1]))===groupKeyPair(a.id,b.id)))continue;
-        let best=null;
-        for(let gj=0;gj<groups.length;gj++)if(gj!==gi){
-          for(let k=0;k<groups[gj].length;k++){
-            const q=groups[gj][k];
-            const ngi=groups[gi].map((x,ix)=>ix===i?q:ix===j?b:x);
-            const ngj=groups[gj].map((x,ix)=>ix===k?a:x);
-            if(restrictionPenalty([ngi,ngj])===0){
-              const cost=Math.abs((Number(level(a.level)?.weight)||0)-(Number(level(q.level)?.weight)||0))*100+Math.abs(gi-gj);
-              if(!best||cost<best.cost)best={gj,k,cost};
+  // En mode niveau, le classement séquentiel est la règle principale.
+  // Les restrictions ne peuvent influer sur le résultat que si l'option est activée.
+  if(applyRestrictions){
+    for(let pass=0;pass<groups.length*4;pass++){
+      let found=false;
+      for(let gi=0;gi<groups.length;gi++){
+        for(let i=0;i<groups[gi].length;i++)for(let j=i+1;j<groups[gi].length;j++){
+          const a=groups[gi][i],b=groups[gi][j];
+          if(!state.rules.some(r=>groupKeyPair(Number(r[0]),Number(r[1]))===groupKeyPair(a.id,b.id)))continue;
+          let best=null;
+          for(let gj=0;gj<groups.length;gj++)if(gj!==gi){
+            for(let k=0;k<groups[gj].length;k++){
+              const q=groups[gj][k];
+              const ngi=groups[gi].map((x,ix)=>ix===i?q:ix===j?b:x);
+              const ngj=groups[gj].map((x,ix)=>ix===k?a:x);
+              if(restrictionPenalty([ngi,ngj])===0){
+                const cost=Math.abs((Number(level(a.level)?.weight)||0)-(Number(level(q.level)?.weight)||0))*100+Math.abs(gi-gj);
+                if(!best||cost<best.cost)best={gj,k,cost};
+              }
             }
           }
+          if(best){const q=groups[best.gj][best.k];groups[gi][i]=q;groups[best.gj][best.k]=a;found=true;break;}
         }
-        if(best){
-          const q=groups[best.gj][best.k];groups[gi][i]=q;groups[best.gj][best.k]=a;found=true;break;
-        }
+        if(found)break;
       }
-      if(found)break;
+      if(!found)break;
     }
-    if(!found)break;
   }
-  return restrictionPenalty(groups)===0?groups:null;
+  return !applyRestrictions||restrictionPenalty(groups)===0?groups:null;
 }
 function levelGoalkeeperWarnings(groups){
   const total=groups.reduce((s,g)=>s+g.filter(p=>p.goalkeeper).length,0);
@@ -451,7 +450,7 @@ function shareGroups(){if(!currentGroups)return;const title=els.distName.value.t
 ${exportText(currentGroups)}`;if(navigator.share){navigator.share({title,text}).catch(()=>{})}else{navigator.clipboard?.writeText(text);alert('La répartition a été copiée dans le presse-papiers.')}}
 function playerLine(p,clickAttr=''){const l=level(p.level);return `<button type="button" class="manual-player ${manualSelectedIds.has(p.id)?'selected':''}" ${clickAttr}><span class="level-dot" style="background:${l?.color||LEVEL_COLORS[0]}" title="${esc(l?.name||'Niveau')}"></span><span>${esc(p.name)}</span>${p.goalkeeper?' <span class="keeper" title="Peut jouer gardien">🧤</span>':''}${state.postes?.enabled?`${p.defender?' 🛡️':''}${p.attacker?' ⚽':''}${p.winger?' ↔️':''}`:''}</button>`}
 function manualWarnings(){const bad=[];for(const g of currentGroups||[])for(let i=0;i<g.length;i++)for(let j=i+1;j<g.length;j++)if(state.rules.some(r=>groupKeyPair(Number(r[0]),Number(r[1]))===groupKeyPair(g[i].id,g[j].id)))bad.push(`${g[i].name} + ${g[j].name}`);return bad}
-function renderManual(){const allAssigned=new Set(currentGroups.flat().map(p=>p.id));let remaining=manualPool.filter(p=>!allAssigned.has(p.id));const bad=applyRestrictions?manualWarnings():[];remaining=[...remaining].sort((a,b)=>manualSort==='level'?((Number(level(b.level)?.weight)||0)-(Number(level(a.level)?.weight)||0)||a.name.localeCompare(b.name,'fr',{sensitivity:'base'})):a.name.localeCompare(b.name,'fr',{sensitivity:'base'}));const target=Number(els.manualTargetGroup?.value||0);els.result.innerHTML=`<div class="card manual-editor"><div class="subhead"><div><h2>Répartition manuelle</h2><div class="small muted">Clique sur plusieurs joueurs pour les sélectionner, puis choisis le groupe cible.</div></div><span class="count">${allAssigned.size}/${allAssigned.size+remaining.length} placés • ${manualSelectedIds.size} sélectionné(s)</span></div>${bad.length?`<div class="warning">🚫 Règle de séparation non respectée : ${bad.map(esc).join(' • ')}</div>`:''}<div class="manual-controls"><label>Groupe cible<select id="manualTargetGroup">${currentGroups.map((g,i)=>`<option value="${i}" ${i===target?'selected':''}>Groupe ${i+1} (${g.length})</option>`).join('')}</select></label><label>Trier par<select id="manualSort"><option value="name" ${manualSort==='name'?'selected':''}>🔤 Nom A → Z</option><option value="level" ${manualSort==='level'?'selected':''}>🎨 Niveau</option></select></label><button type="button" id="btnAddToTarget" class="primary">＋ Ajouter au groupe</button></div><div class="manual-layout"><div class="manual-pool"><h3>Joueurs à placer <span class="count">(${remaining.length})</span></h3><div class="manual-list">${remaining.map(p=>playerLine(p,`data-manual-player="${p.id}"`)).join('')||'<div class="small muted">Tous les joueurs sont placés.</div>'}</div></div><div class="manual-groups">${currentGroups.map((g,i)=>`<div class="manual-group group-color-${(i%10)+1}"><h3><span class="group-dot"></span>Groupe ${i+1} <span class="muted">(${g.length})</span></h3><div class="manual-list">${g.map(p=>playerLine(p,`data-manual-remove="${p.id}"`)).join('')||'<div class="small muted">Aucun joueur.</div>'}</div></div>`).join('')}</div></div><div class="actions"><button type="button" id="btnResetManual">↺ Recommencer</button>${remaining.length?'<button type="button" id="btnAutoComplete">➡️ Compléter automatiquement</button>':''}<button type="button" id="btnSaveCurrent" class="primary" ${remaining.length?'disabled':''}>💾 Enregistrer</button>${remaining.length?'': '<button type="button" id="btnExportPNG">🖼️ Image</button><button type="button" id="btnPrintGroups">📄 Imprimer / PDF</button><button type="button" id="btnShareGroups">📤 Partager</button><button type="button" id="btnCleanResult">📺 Affichage match</button><button type="button" id="btnCopyGroups">📋 Copier</button>'}</div></div>`;bindManualEvents()}
+function renderManual(){const allAssigned=new Set(currentGroups.flat().map(p=>p.id));let remaining=manualPool.filter(p=>!allAssigned.has(p.id));const bad=applyRestrictions?manualWarnings():[];remaining=[...remaining].sort((a,b)=>manualSort==='level'?((Number(level(b.level)?.weight)||0)-(Number(level(a.level)?.weight)||0)||a.name.localeCompare(b.name,'fr',{sensitivity:'base'})):a.name.localeCompare(b.name,'fr',{sensitivity:'base'}));const target=Number(els.manualTargetGroup?.value||0);els.result.innerHTML=`<div class="card manual-editor"><div class="subhead"><div><h2>Répartition manuelle</h2><div class="small muted">Clique sur plusieurs joueurs pour les sélectionner, puis choisis le groupe cible.</div></div><span class="count">${allAssigned.size}/${allAssigned.size+remaining.length} placés • ${manualSelectedIds.size} sélectionné(s)</span></div>${bad.length?`<div class="warning">🚫 Règle de séparation non respectée : ${bad.map(esc).join(' • ')}</div>`:''}<div class="manual-controls"><label>Groupe cible<select id="manualTargetGroup">${currentGroups.map((g,i)=>`<option value="${i}" ${i===target?'selected':''}>Groupe ${i+1} (${g.length})</option>`).join('')}</select></label><label>Trier par<select id="manualSort"><option value="name" ${manualSort==='name'?'selected':''}>🔤 Nom A → Z</option><option value="level" ${manualSort==='level'?'selected':''}>🎨 Niveau</option></select></label><button type="button" id="btnAddToTarget" class="primary">＋ Ajouter au groupe</button></div><div class="manual-layout"><div class="manual-pool"><h3>Joueurs à placer <span class="count">(${remaining.length})</span></h3><div class="manual-list">${remaining.map(p=>playerLine(p,`data-manual-player="${p.id}"`)).join('')||'<div class="small muted">Tous les joueurs sont placés.</div>'}</div></div><div class="manual-groups">${currentGroups.map((g,i)=>`<div class="manual-group group-color-${(i%10)+1}" data-drop-group="${i}"><h3><span class="group-dot"></span>Groupe ${i+1} <span class="muted">(${g.length})</span></h3><div class="manual-list">${g.map(p=>playerLine(p,`data-manual-remove="${p.id}"`)).join('')||'<div class="small muted">Aucun joueur.</div>'}</div></div>`).join('')}</div></div><div class="actions"><button type="button" id="btnResetManual">↺ Recommencer</button>${remaining.length?'<button type="button" id="btnAutoComplete">➡️ Compléter automatiquement</button>':''}<button type="button" id="btnSaveCurrent" class="primary" ${remaining.length?'disabled':''}>💾 Enregistrer</button>${remaining.length?'': '<button type="button" id="btnExportPNG">🖼️ Image</button><button type="button" id="btnPrintGroups">📄 Imprimer / PDF</button><button type="button" id="btnShareGroups">📤 Partager</button><button type="button" id="btnCleanResult">📺 Affichage match</button><button type="button" id="btnCopyGroups">📋 Copier</button>'}</div></div>`;bindManualEvents()}
 let manualSelectedIds=new Set();
 function bindManualEvents(){
   $('#manualSort')?.addEventListener('change',e=>{manualSort=e.target.value;renderManual()});
@@ -468,6 +467,16 @@ function bindManualEvents(){
     if(manualSelectedIds.has(id)) manualSelectedIds.delete(id); else manualSelectedIds.add(id);
     renderManual();
   }));
+  let draggedPlayerId=null;
+  $$('#result [data-drag-player]').forEach(el=>{
+    el.addEventListener('dragstart',e=>{draggedPlayerId=Number(el.dataset.dragPlayer);try{e.dataTransfer.setData('text/plain',String(draggedPlayerId));e.dataTransfer.effectAllowed='move'}catch(_){}});
+    el.addEventListener('dragend',()=>{draggedPlayerId=null;$$('#result [data-drop-group]').forEach(g=>g.classList.remove('drop-target'))});
+  });
+  $$('#result [data-drop-group]').forEach(el=>{
+    el.addEventListener('dragover',e=>{e.preventDefault();el.classList.add('drop-target')});
+    el.addEventListener('dragleave',()=>el.classList.remove('drop-target'));
+    el.addEventListener('drop',e=>{e.preventDefault();el.classList.remove('drop-target');const id=Number(e.dataTransfer?.getData('text/plain')||draggedPlayerId);if(!id)return;const target=Number(el.dataset.dropGroup);let p=null;currentGroups.forEach(g=>{const i=g.findIndex(x=>x.id===id);if(i>=0)p=g.splice(i,1)[0]});if(!p)p=manualPool.find(x=>x.id===id);if(!p)return;currentGroups[target].push(p);manualSelectedIds.delete(id);renderManual()});
+  });
   $$('#result [data-manual-remove]').forEach(b=>b.addEventListener('click',()=>{const id=Number(b.dataset.manualRemove);currentGroups.forEach(g=>{const ix=g.findIndex(x=>x.id===id);if(ix>=0)g.splice(ix,1)});manualSelectedIds.delete(id);renderManual()}));
   const reset=$('#btnResetManual');if(reset)reset.addEventListener('click',()=>{currentGroups=Array.from({length:currentGroups.length},()=>[]);manualPool.forEach(p=>p.locked=false);manualSelectedIds.clear();renderManual()});const ac=$('#btnAutoComplete');if(ac)ac.addEventListener('click',autoCompleteCurrent);
   const saveBtn=$('#btnSaveCurrent');if(saveBtn)saveBtn.addEventListener('click',saveCurrent);const png=$('#btnExportPNG');if(png)png.addEventListener('click',exportGroupsPNG);const pr=$('#btnPrintGroups');if(pr)pr.addEventListener('click',printGroups);const sh=$('#btnShareGroups');if(sh)sh.addEventListener('click',shareGroups)

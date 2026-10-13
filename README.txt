@@ -1,12 +1,15 @@
-GROUPES FOOT V22
+GROUPES FOOT V23
 
-Version PWA avec icones d'installation Android.
-Les joueurs et reglages sont stockes localement dans le navigateur.
-Aucun nom de joueur n'est inclus dans le code publie.
+PWA de gestion des groupes de football.
+Les nouveaux dossiers démarrent sans joueurs préchargés : chaque utilisateur ajoute ou importe son propre effectif.
+Les données déjà présentes dans le stockage local du navigateur sont conservées lors d'une mise à jour.
 
-Pour mettre a jour GitHub Pages : remplacer les fichiers du depot par le contenu de ce dossier, puis attendre quelques minutes avant de recharger l'application.
+V23 :
+- suppression de la liste de joueurs intégrée au code public ;
+- correction du mode « Groupes de niveau » : tri par niveau puis par nom, découpage séquentiel ; les restrictions ne modifient ce résultat que si elles sont activées ;
+- affichage manuel responsive en portrait et paysage ;
+- glisser-déposer HTML5 des joueurs vers un groupe sur les navigateurs compatibles, tout en conservant la sélection et le bouton d'ajout comme solution de repli ;
+- barres d'actions adaptées aux petits écrans ;
+- reprise/modification d'une ancienne répartition conservée.
 
-V18.1 : import/export souple avec champs facultatifs, postes, suppression de groupe, joueurs U9 préchargés.
-
-
-V22 : affichage responsive des groupes (adaptation automatique au nombre de colonnes), icônes de postes toujours visibles, surbrillance des joueurs verrouillés, et choix Niveau/Homogène pour compléter automatiquement une répartition manuelle.
+Publication GitHub Pages : remplacer les fichiers à la racine du dépôt par le contenu de cette archive, puis attendre la publication. Sur une PWA déjà installée, si l'ancienne version persiste, fermer l'application puis recharger ; le service worker V23 utilise un nouveau cache.
