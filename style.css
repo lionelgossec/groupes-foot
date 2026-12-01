@@ -76,3 +76,7 @@ main{max-width:1250px}
 @media(max-width:380px){
   .actions{grid-template-columns:minmax(0,1fr)}
 }
+
+[hidden]{display:none!important}
+.manual-player[draggable=true]{cursor:grab}
+.drop-target{outline:3px dashed #166534;outline-offset:-3px}

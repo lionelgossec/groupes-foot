@@ -45,10 +45,11 @@ function loadRoot(){
   state=currentFolderId?root.folders.find(f=>f.id===currentFolderId).data:null;
   localStorage.setItem(KEY,JSON.stringify(root));
 }
-function saveRoot(){root.currentFolderId=currentFolderId;localStorage.setItem(KEY,JSON.stringify(root))}
+let storageWarned=false;
+function saveRoot(){root.currentFolderId=currentFolderId;try{localStorage.setItem(KEY,JSON.stringify(root))}catch(e){if(!storageWarned){storageWarned=true;alert('Impossible d’enregistrer : stockage plein ou indisponible. Exporte une sauvegarde (page « Mes groupes »).')}}}
 function save(){if(!currentFolderId)return;const f=root.folders.find(x=>x.id===currentFolderId);if(f)f.data=state;saveRoot()}
 loadRoot();
-let editingId=null, currentGroups=null, manualPool=[], currentPool=[], applyRestrictions=true, historyEditingId=null, manualSort='name';
+let editingId=null, currentGroups=null, manualPool=[], currentPool=[], applyRestrictions=true, historyEditingId=null, manualSort='name', absentIds=new Set();
 const els={
  pages:$$('.page'), nav:$$('.nav-btn'), btnHome:$('#btnHome'), btnAddFolder:$('#btnAddFolder'), folderList:$('#folderList'), playerCount:$('#playerCount'), playerSearch:$('#playerSearch'), playerList:$('#playerList'),
  btnAddPlayer:$('#btnAddPlayer'),btnImportPlayers:$('#btnImportPlayers'),btnExportPlayers:$('#btnExportPlayers'),playerImportFile:$('#playerImportFile'), dialog:$('#playerDialog'), form:$('#playerForm'), dialogTitle:$('#dialogTitle'), playerName:$('#playerName'), playerLevel:$('#playerLevel'), playerGoalkeeper:$('#playerGoalkeeper'), btnCancelDialog:$('#btnCancelDialog'),
@@ -81,7 +82,7 @@ function deleteFolder(id){
 function openFolder(id){
   const f=root.folders.find(x=>x.id===Number(id)); if(!f)return;
   currentFolderId=f.id; state=normalizeFolderData(f.data); root.currentFolderId=currentFolderId; saveRoot();
-  currentGroups=null; manualPool=[]; currentPool=[]; manualSelectedIds.clear();
+  currentGroups=null; manualPool=[]; currentPool=[]; manualSelectedIds.clear(); historyEditingId=null; absentIds.clear();
   showPage('players'); renderPlayers(); renderCreate(); renderSettings(); renderHistory();
 }
 function addFolder(){
@@ -179,8 +180,8 @@ function importPlayersText(text){
   });
   save();renderPlayers();renderCreate();renderSettings();
   let msg=`Import terminé : ${added} nouveau${added>1?'x':''} joueur${added>1?'s':''}, ${updated} joueur${updated>1?'s':''} déjà présent${updated>1?'s':''} mis à jour.`;
-  if(defaultedLevels)msg+=`\\n\\n${defaultedLevels} joueur${defaultedLevels>1?'s':''} sans niveau : niveau « ${state.levels[0]?.name||'par défaut'} » utilisé.`;
-  if(unknownLevels.size)msg+=`\\n\\nNiveau${unknownLevels.size>1?'x':''} non reconnu${unknownLevels.size>1?'s':''} : ${[...unknownLevels].join(', ')}. Ces joueurs gardent leur niveau actuel.`;
+  if(defaultedLevels)msg+=`\n\n${defaultedLevels} joueur${defaultedLevels>1?'s':''} sans niveau : niveau « ${state.levels[0]?.name||'par défaut'} » utilisé.`;
+  if(unknownLevels.size)msg+=`\n\nNiveau${unknownLevels.size>1?'x':''} non reconnu${unknownLevels.size>1?'s':''} : ${[...unknownLevels].join(', ')}. Ces joueurs gardent leur niveau actuel.`;
   alert(msg);
 }
 function importPlayersFile(file){const reader=new FileReader();reader.onload=()=>importPlayersText(reader.result);reader.onerror=()=>alert('Impossible de lire ce fichier.');reader.readAsText(file,'UTF-8');}
@@ -193,7 +194,7 @@ function exportPlayersCSV(){
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='groupes-foot-joueurs.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
 function renderLevelSelect(select,selected){select.innerHTML=state.levels.map(l=>`<option value="${l.id}" style="color:${l.color}">● ${l.emoji} ${esc(l.name)}</option>`).join('');if(selected!=null)select.value=String(selected)}
-function renderAttendance(){const checked=new Set($$('#attendance input[type=checkbox]:checked').map(x=>Number(x.dataset.id)));const sorted=[...state.players].sort((a,b)=>a.name.localeCompare(b.name,'fr',{sensitivity:'base'}));els.attendance.innerHTML=sorted.map(p=>`<label class="check"><input type="checkbox" data-id="${p.id}" ${checked.size===0||checked.has(p.id)?'checked':''}><span class="level-dot" style="background:${level(p.level)?.color||LEVEL_COLORS[0]}"></span><b>${esc(p.name)}</b><span class="muted">${esc(level(p.level)?.name||'')}</span></label>`).join('');updateAttendanceCount()}
+function renderAttendance(){const sorted=[...state.players].sort((a,b)=>a.name.localeCompare(b.name,'fr',{sensitivity:'base'}));els.attendance.innerHTML=sorted.map(p=>`<label class="check"><input type="checkbox" data-id="${p.id}" ${absentIds.has(p.id)?'':'checked'}><span class="level-dot" style="background:${level(p.level)?.color||LEVEL_COLORS[0]}"></span><b>${esc(p.name)}</b><span class="muted">${esc(level(p.level)?.name||'')}</span></label>`).join('');updateAttendanceCount()}
 function updateAttendanceCount(){els.attendanceCount.textContent=`(${$$('#attendance input:checked').length}/${state.players.length})`}
 function fillGroupCount(){const old=Number(els.groupCount.value)||4;els.groupCount.innerHTML='';for(let i=2;i<=Math.min(10,Math.max(2,state.players.length));i++)els.groupCount.insertAdjacentHTML('beforeend',`<option value="${i}">${i} groupes</option>`);els.groupCount.value=String(Math.min(old,Math.min(10,state.players.length)))}
 function renderCreate(){fillGroupCount();renderAttendance()}
@@ -341,7 +342,7 @@ function targetGroupSizes(total,n){
   const base=Math.floor(total/n), extra=total%n;
   return Array.from({length:n},(_,i)=>base+(i<extra?1:0));
 }
-function repairCoverage(groups,n){
+function repairCoverage(groups,n,frozen){
   if(!groups.length)return groups;
   const cats=[];
   if(state.postes?.enabled&&state.postes.defender)cats.push(p=>p.defender);
@@ -358,9 +359,9 @@ function repairCoverage(groups,n){
       for(let src=0;src<groups.length;src++){
         if(src===deficit||groups[src].filter(qualifies).length<2)continue;
         for(let si=0;si<groups[src].length;si++){
-          const mover=groups[src][si]; if(!qualifies(mover))continue;
+          const mover=groups[src][si]; if(!qualifies(mover)||(frozen&&frozen.has(mover.id)))continue;
           for(let di=0;di<groups[deficit].length;di++){
-            const swap=groups[deficit][di]; if(qualifies(swap))continue;
+            const swap=groups[deficit][di]; if(qualifies(swap)||(frozen&&frozen.has(swap.id)))continue;
             const ngs=groups.map(g=>[...g]);
             ngs[src][si]=swap; ngs[deficit][di]=mover;
             if(restrictionPenalty(ngs)>0)continue;
@@ -379,7 +380,9 @@ function generateBalancedGroups(players,n,opts=null){
   // In homogeneous mode, numerical balance is a hard constraint.
   // First determine the only acceptable group sizes (difference max 1), then
   // optimize levels, goalkeeper distribution and restrictions inside those sizes.
-  const targets=opts?.reserved?opts.reserved:targetGroupSizes(players.length,n);
+  const base=opts?.base||null;
+  const frozen=base?new Set(base.flat().map(p=>p.id)):null;
+  const targets=base?base.map((g,i)=>g.length+opts.reserved[i]):(opts?.reserved?opts.reserved:targetGroupSizes(players.length,n));
   let best=null,bestPenalty=Infinity;
   const attempts=Math.min(4000,Math.max(800,n*260));
   const baseOrder=[...players].sort((a,b)=>{
@@ -388,8 +391,8 @@ function generateBalancedGroups(players,n,opts=null){
   });
 
   for(let a=0;a<attempts;a++){
-    const gs=Array.from({length:n},()=>[]);
-    const remaining=[...targets];
+    const gs=base?base.map(g=>[...g]):Array.from({length:n},()=>[]);
+    const remaining=base?[...opts.reserved]:[...targets];
     // Keep stronger players and keepers distributed, while randomising ties so
     // repeated generations can explore different valid solutions.
     const order=[...baseOrder].sort((x,y)=>{
@@ -426,7 +429,7 @@ function generateBalancedGroups(players,n,opts=null){
 
     if(gs.some((g,i)=>g.length!==targets[i]))continue;
     if(restrictionPenalty(gs)>0)continue;
-    repairCoverage(gs,n);
+    repairCoverage(gs,n,frozen);
     if(gs.some((g,i)=>g.length!==targets[i])||restrictionPenalty(gs)>0)continue;
     const pen=balancedPenalty(gs);
     if(pen<bestPenalty){best=gs.map(g=>[...g]);bestPenalty=pen}
@@ -442,15 +445,15 @@ function levelIndex(id){const i=state.levels.findIndex(l=>l.id===Number(id));ret
 function sortPlayersForDisplay(g){return [...g].sort((a,b)=>{const wa=Number(level(a.level)?.weight)||0,wb=Number(level(b.level)?.weight)||0;return wb-wa||a.name.localeCompare(b.name,'fr',{sensitivity:'base'})})}
 function groupMarkup(groups){return groups.map((g,i)=>{const gc=GROUP_COLORS[i%GROUP_COLORS.length];return `<div class="group" style="--group-color:${gc}"><h3><span class="group-dot"></span>Groupe ${i+1} <span class="muted">(${g.length})</span></h3><ul>${sortPlayersForDisplay(g).map(p=>{const l=level(p.level);return `<li class="${p.locked?'locked-player':''}"><span class="player-name"><span class="player-text"><span class="level-dot" style="background:${l?.color||LEVEL_COLORS[0]}" title="${esc(l?.name||'Niveau')}"></span>${esc(p.name)}</span><span class="player-icons">${p.goalkeeper?' <span class="keeper" title="Peut jouer gardien">🧤</span>':''}${state.postes?.enabled?`${p.defender?' <span title="Défenseur">🛡️</span>':''}${p.attacker?' <span title="Attaquant">⚽</span>':''}${p.winger?' <span title="Côté">↔️</span>':''}`:''}${p.locked?' <span class="lock-mark" title="Joueur verrouillé">🔒</span>':''}</span></span><span class="player-actions"><button type="button" class="mini-move" data-move-player="${p.id}" title="Déplacer">↔</button><button type="button" class="mini-move" data-lock-player="${p.id}" title="${p.locked?'Déverrouiller':'Verrouiller'}">${p.locked?'🔒':'🔓'}</button><button type="button" class="mini-move danger-mini" data-remove-player="${p.id}" title="Retirer du groupe">✕</button></span></li>`}).join('')}</ul></div>`}).join('')}
 function playerSymbols(p){return `${p.goalkeeper?' 🧤':''}${state.postes?.enabled?`${p.defender?' 🛡️':''}${p.attacker?' ⚽':''}${p.winger?' ↔️':''}`:''}${p.locked?' 🔒':''}`}
-function exportText(groups){return groups.map((g,i)=>`Groupe ${i+1}\n${sortPlayersForDisplay(g).map(p=>`${p.name}${playerSymbols(p)}`).join('\n')}`).join('\n\n')}
+function exportText(groups){return groups.map((g,i)=>`Groupe ${i+1}\n${sortPlayersForDisplay(g).map(p=>`${p.name}${playerSymbols(p).replace(' 🔒','')}`).join('\n')}`).join('\n\n')}
 function exportGroupsPNG(){if(!currentGroups)return;const groups=currentGroups;const cardW=360, pad=28, titleH=70, lineH=34, gap=20, cols=Math.min(2,groups.length), rows=Math.ceil(groups.length/cols);const heights=groups.map(g=>titleH+Math.max(1,g.length)*lineH+pad);const rowHeights=[];for(let r=0;r<rows;r++)rowHeights.push(Math.max(...groups.slice(r*cols,(r+1)*cols).map(g=>titleH+Math.max(1,g.length)*lineH+pad)));const canvas=document.createElement('canvas');canvas.width=cols*cardW+(cols+1)*gap;canvas.height=70+rowHeights.reduce((a,b)=>a+b,0)+(rows+1)*gap;const ctx=canvas.getContext('2d');ctx.fillStyle='#ffffff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.fillStyle='#111827';ctx.font='bold 28px Arial';ctx.fillText(els.distName.value.trim()||'Répartition',gap,44);let y=70+gap;groups.forEach((g,i)=>{const col=i%cols,row=Math.floor(i/cols);let yy=70+gap+rowHeights.slice(0,row).reduce((a,b)=>a+b,0)+row*gap;let x=gap+col*(cardW+gap);ctx.fillStyle='#f8fafc';ctx.strokeStyle=['#2563eb','#16a34a','#f59e0b','#dc2626','#7c3aed','#0891b2','#db2777','#65a30d','#ea580c','#4f46e5'][i%10];ctx.lineWidth=4;ctx.roundRect(x,yy,cardW,rowHeights[row],14,14);ctx.fill();ctx.stroke();ctx.fillStyle=ctx.strokeStyle;ctx.font='bold 21px Arial';ctx.fillText(`Groupe ${i+1} (${g.length})`,x+18,yy+34);ctx.fillStyle='#111827';ctx.font='18px Arial';sortPlayersForDisplay(g).forEach((p,j)=>{const l=level(p.level),c=['#16a34a','#2563eb','#f59e0b','#dc2626','#7c3aed','#0891b2','#db2777','#65a30d','#ea580c','#4f46e5'][levelIndex(p.level)%10];ctx.fillStyle=c;ctx.beginPath();ctx.arc(x+24,yy+58+j*lineH,7,0,Math.PI*2);ctx.fill();ctx.fillStyle='#111827';ctx.fillText(`${p.name}${p.goalkeeper?' 🧤':''}`,x+42,yy+64+j*lineH)})});canvas.toBlob(blob=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=(els.distName.value.trim()||'repartition').replace(/[^a-z0-9_-]+/gi,'_')+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)})}
 function printGroups(){if(!currentGroups)return;const title=els.distName.value.trim()||'Répartition';const w=window.open('','_blank');if(!w){alert('Autorise les fenêtres pop-up pour imprimer.');return}w.document.write(`<!doctype html><html><head><title>${esc(title)}</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#111}h1{font-size:24px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.g{border:3px solid #2563eb;border-radius:12px;padding:12px}.g h2{margin:0 0 10px;font-size:18px}.p{padding:4px 0}.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px} @media print{body{padding:10px}.grid{gap:10px}}</style></head><body><h1>${esc(title)}</h1><div class="grid">${groups.map((g,i)=>`<div class="g" style="border-color:${['#2563eb','#16a34a','#f59e0b','#dc2626','#7c3aed','#0891b2','#db2777','#65a30d','#ea580c','#4f46e5'][i%10]}"><h2>Groupe ${i+1} (${g.length})</h2>${sortPlayersForDisplay(g).map(p=>`<div class="p"><span class="dot" style="background:${['#16a34a','#2563eb','#f59e0b','#dc2626','#7c3aed','#0891b2','#db2777','#65a30d','#ea580c','#4f46e5'][levelIndex(p.level)%10]}"></span>${esc(p.name)}${p.goalkeeper?' 🧤':''}</div>`).join('')}</div>`).join('')}</div><script>window.onload=()=>window.print()<\/script></body></html>`);w.document.close()}
 function shareGroups(){if(!currentGroups)return;const title=els.distName.value.trim()||'Répartition';const text=`${title}
 
 ${exportText(currentGroups)}`;if(navigator.share){navigator.share({title,text}).catch(()=>{})}else{navigator.clipboard?.writeText(text);alert('La répartition a été copiée dans le presse-papiers.')}}
-function playerLine(p,clickAttr=''){const l=level(p.level);return `<button type="button" class="manual-player ${manualSelectedIds.has(p.id)?'selected':''}" ${clickAttr}><span class="level-dot" style="background:${l?.color||LEVEL_COLORS[0]}" title="${esc(l?.name||'Niveau')}"></span><span>${esc(p.name)}</span>${p.goalkeeper?' <span class="keeper" title="Peut jouer gardien">🧤</span>':''}${state.postes?.enabled?`${p.defender?' 🛡️':''}${p.attacker?' ⚽':''}${p.winger?' ↔️':''}`:''}</button>`}
+function playerLine(p,clickAttr=''){const l=level(p.level);return `<button type="button" class="manual-player ${manualSelectedIds.has(p.id)?'selected':''}" ${clickAttr} draggable="true" data-drag-player="${p.id}"><span class="level-dot" style="background:${l?.color||LEVEL_COLORS[0]}" title="${esc(l?.name||'Niveau')}"></span><span>${esc(p.name)}</span>${p.goalkeeper?' <span class="keeper" title="Peut jouer gardien">🧤</span>':''}${state.postes?.enabled?`${p.defender?' 🛡️':''}${p.attacker?' ⚽':''}${p.winger?' ↔️':''}`:''}</button>`}
 function manualWarnings(){const bad=[];for(const g of currentGroups||[])for(let i=0;i<g.length;i++)for(let j=i+1;j<g.length;j++)if(state.rules.some(r=>groupKeyPair(Number(r[0]),Number(r[1]))===groupKeyPair(g[i].id,g[j].id)))bad.push(`${g[i].name} + ${g[j].name}`);return bad}
-function renderManual(){const allAssigned=new Set(currentGroups.flat().map(p=>p.id));let remaining=manualPool.filter(p=>!allAssigned.has(p.id));const bad=applyRestrictions?manualWarnings():[];remaining=[...remaining].sort((a,b)=>manualSort==='level'?((Number(level(b.level)?.weight)||0)-(Number(level(a.level)?.weight)||0)||a.name.localeCompare(b.name,'fr',{sensitivity:'base'})):a.name.localeCompare(b.name,'fr',{sensitivity:'base'}));const target=Number(els.manualTargetGroup?.value||0);els.result.innerHTML=`<div class="card manual-editor"><div class="subhead"><div><h2>Répartition manuelle</h2><div class="small muted">Clique sur plusieurs joueurs pour les sélectionner, puis choisis le groupe cible.</div></div><span class="count">${allAssigned.size}/${allAssigned.size+remaining.length} placés • ${manualSelectedIds.size} sélectionné(s)</span></div>${bad.length?`<div class="warning">🚫 Règle de séparation non respectée : ${bad.map(esc).join(' • ')}</div>`:''}<div class="manual-controls"><label>Groupe cible<select id="manualTargetGroup">${currentGroups.map((g,i)=>`<option value="${i}" ${i===target?'selected':''}>Groupe ${i+1} (${g.length})</option>`).join('')}</select></label><label>Trier par<select id="manualSort"><option value="name" ${manualSort==='name'?'selected':''}>🔤 Nom A → Z</option><option value="level" ${manualSort==='level'?'selected':''}>🎨 Niveau</option></select></label><button type="button" id="btnAddToTarget" class="primary">＋ Ajouter au groupe</button></div><div class="manual-layout"><div class="manual-pool"><h3>Joueurs à placer <span class="count">(${remaining.length})</span></h3><div class="manual-list">${remaining.map(p=>playerLine(p,`data-manual-player="${p.id}"`)).join('')||'<div class="small muted">Tous les joueurs sont placés.</div>'}</div></div><div class="manual-groups">${currentGroups.map((g,i)=>`<div class="manual-group group-color-${(i%10)+1}" data-drop-group="${i}"><h3><span class="group-dot"></span>Groupe ${i+1} <span class="muted">(${g.length})</span></h3><div class="manual-list">${g.map(p=>playerLine(p,`data-manual-remove="${p.id}"`)).join('')||'<div class="small muted">Aucun joueur.</div>'}</div></div>`).join('')}</div></div><div class="actions"><button type="button" id="btnResetManual">↺ Recommencer</button>${remaining.length?'<button type="button" id="btnAutoComplete">➡️ Compléter automatiquement</button>':''}<button type="button" id="btnSaveCurrent" class="primary" ${remaining.length?'disabled':''}>💾 Enregistrer</button>${remaining.length?'': '<button type="button" id="btnExportPNG">🖼️ Image</button><button type="button" id="btnPrintGroups">📄 Imprimer / PDF</button><button type="button" id="btnShareGroups">📤 Partager</button><button type="button" id="btnCleanResult">📺 Affichage match</button><button type="button" id="btnCopyGroups">📋 Copier</button>'}</div></div>`;bindManualEvents()}
+function renderManual(){const allAssigned=new Set(currentGroups.flat().map(p=>p.id));let remaining=manualPool.filter(p=>!allAssigned.has(p.id));const bad=applyRestrictions?manualWarnings():[];remaining=[...remaining].sort((a,b)=>manualSort==='level'?((Number(level(b.level)?.weight)||0)-(Number(level(a.level)?.weight)||0)||a.name.localeCompare(b.name,'fr',{sensitivity:'base'})):a.name.localeCompare(b.name,'fr',{sensitivity:'base'}));const target=Number($('#manualTargetGroup')?.value||0);els.result.innerHTML=`<div class="card manual-editor"><div class="subhead"><div><h2>Répartition manuelle</h2><div class="small muted">Clique sur plusieurs joueurs pour les sélectionner, puis choisis le groupe cible.</div></div><span class="count">${allAssigned.size}/${allAssigned.size+remaining.length} placés • ${manualSelectedIds.size} sélectionné(s)</span></div>${bad.length?`<div class="warning">🚫 Règle de séparation non respectée : ${bad.map(esc).join(' • ')}</div>`:''}<div class="manual-controls"><label>Groupe cible<select id="manualTargetGroup">${currentGroups.map((g,i)=>`<option value="${i}" ${i===target?'selected':''}>Groupe ${i+1} (${g.length})</option>`).join('')}</select></label><label>Trier par<select id="manualSort"><option value="name" ${manualSort==='name'?'selected':''}>🔤 Nom A → Z</option><option value="level" ${manualSort==='level'?'selected':''}>🎨 Niveau</option></select></label><button type="button" id="btnAddToTarget" class="primary">＋ Ajouter au groupe</button></div><div class="manual-layout"><div class="manual-pool"><h3>Joueurs à placer <span class="count">(${remaining.length})</span></h3><div class="manual-list">${remaining.map(p=>playerLine(p,`data-manual-player="${p.id}"`)).join('')||'<div class="small muted">Tous les joueurs sont placés.</div>'}</div></div><div class="manual-groups">${currentGroups.map((g,i)=>`<div class="manual-group group-color-${(i%10)+1}" data-drop-group="${i}"><h3><span class="group-dot"></span>Groupe ${i+1} <span class="muted">(${g.length})</span></h3><div class="manual-list">${g.map(p=>playerLine(p,`data-manual-remove="${p.id}"`)).join('')||'<div class="small muted">Aucun joueur.</div>'}</div></div>`).join('')}</div></div><div class="actions"><button type="button" id="btnResetManual">↺ Recommencer</button>${remaining.length?'<button type="button" id="btnAutoComplete">➡️ Compléter automatiquement</button>':''}<button type="button" id="btnSaveCurrent" class="primary" ${remaining.length?'disabled':''}>💾 Enregistrer</button>${remaining.length?'': '<button type="button" id="btnExportPNG">🖼️ Image</button><button type="button" id="btnPrintGroups">📄 Imprimer / PDF</button><button type="button" id="btnShareGroups">📤 Partager</button><button type="button" id="btnCleanResult">📺 Affichage match</button><button type="button" id="btnCopyGroups">📋 Copier</button>'}</div></div>`;bindManualEvents()}
 let manualSelectedIds=new Set();
 function bindManualEvents(){
   $('#manualSort')?.addEventListener('change',e=>{manualSort=e.target.value;renderManual()});
@@ -497,33 +500,50 @@ function openAutoCompleteChoice(){
   const choice=prompt('Compléter automatiquement :\n1 = Groupes de niveau\n2 = Groupes homogènes','2');
   if(choice==='1')completeManual('level'); else if(choice==='2')completeManual('balanced');
 }
+function smartTargets(groups,total,n){const base=Math.floor(total/n);let extra=total%n;const t=groups.map(()=>base);[...groups.keys()].sort((a,b)=>groups[b].length-groups[a].length).forEach(i=>{if(extra>0&&groups[i].length>base){t[i]=base+1;extra--}});[...groups.keys()].forEach(i=>{if(extra>0&&t[i]===base){t[i]++;extra--}});return t}
+function fillByLevel(groups,targets,remaining){
+  const ordered=[...remaining].sort((a,b)=>{const wa=Number(level(a.level)?.weight)||0,wb=Number(level(b.level)?.weight)||0;return wb-wa||a.name.localeCompare(b.name,'fr',{sensitivity:'base'})});
+  for(let gi=0;gi<groups.length;gi++){
+    while(groups[gi].length<targets[gi]&&ordered.length){
+      const idx=ordered.findIndex(p=>!violates(groups[gi],p));
+      if(idx<0)return false;
+      groups[gi].push(ordered.splice(idx,1)[0]);
+    }
+  }
+  return true;
+}
+function unplacedPlayers(){
+  const pool=(els.distType.value==='manual'&&manualPool.length)?manualPool:currentPool;
+  const placed=new Set((currentGroups||[]).flat().map(p=>p.id));
+  return pool.filter(p=>!placed.has(p.id));
+}
+function resultAlerts(){
+  let h='';
+  const miss=unplacedPlayers();
+  if(miss.length)h+=`<div class="warning">⚠️ <b>${miss.length} joueur${miss.length>1?'s':''} non placé${miss.length>1?'s':''}</b> : ${miss.map(p=>esc(p.name)).join(', ')}<div class="actions"><button type="button" id="btnPlaceMissing">➡️ Placer ${miss.length>1?'les joueurs':'le joueur'}</button></div></div>`;
+  const bad=applyRestrictions?manualWarnings():[];
+  if(bad.length)h+=`<div class="warning">🚫 Règle de séparation non respectée : ${bad.map(esc).join(' • ')}</div>`;
+  return h;
+}
 function completeManual(mode){
  const n=currentGroups.length;
- const pool=manualPool.length?manualPool:currentPool;
+ const pool=(els.distType.value==='manual'&&manualPool.length)?manualPool:currentPool;
  const assignedIds=new Set(currentGroups.flat().map(x=>x.id));
  const remaining=pool.filter(p=>!assignedIds.has(p.id));
- if(!remaining.length){renderManual();return;}
- const targets=targetGroupSizes(pool.length,n);
+ if(!remaining.length){renderResult();return;}
+ const targets=smartTargets(currentGroups,pool.length,n);
  if(currentGroups.some((g,i)=>g.length>targets[i])){alert('La répartition actuelle dépasse déjà la taille cible d’un groupe.');return;}
- const capacities=targets.map((t,i)=>t-currentGroups[i].length);
  if(mode==='level'){
-   const ordered=[...remaining].sort((a,b)=>{const wa=Number(level(a.level)?.weight)||0,wb=Number(level(b.level)?.weight)||0;return wb-wa||a.name.localeCompare(b.name,'fr',{sensitivity:'base'});});
-   let k=0;
-   for(let gi=0;gi<n;gi++){
-     while(currentGroups[gi].length<targets[gi]&&k<ordered.length){
-       const candidates=[];
-       for(let j=k;j<ordered.length;j++)if(!violates(currentGroups[gi],ordered[j]))candidates.push(j);
-       if(!candidates.length){alert('Impossible de compléter sans violer une contrainte « jamais ensemble ».');return;}
-       const idx=candidates[0]; currentGroups[gi].push(ordered[idx]); ordered.splice(idx,1);
-     }
-   }
+   const next=currentGroups.map(g=>[...g]);
+   if(!fillByLevel(next,targets,remaining)){alert('Impossible de compléter sans violer une contrainte « jamais ensemble ».');return;}
+   currentGroups=next;
  }else{
-   const temp=generateBalancedGroups(remaining,n,{reserved:capacities});
-   if(!temp){alert('Impossible de compléter automatiquement sans violer une contrainte « jamais ensemble ».');return;}
-   for(let i=0;i<n;i++)currentGroups[i].push(...temp[i]);
+   const temp=generateBalancedGroups(remaining,n,{reserved:targets.map((t,i)=>t-currentGroups[i].length),base:currentGroups});
+   if(!temp){alert('Impossible de compléter automatiquement sans violer une contrainte « jamais ensemble » (vérifie aussi les joueurs déjà placés).');return;}
+   currentGroups=temp;
  }
  manualSelectedIds.clear();
- renderManual();
+ renderResult();
 }
 function autoCompleteCurrent(){
  if(els.distType.value==='manual'){openAutoCompleteChoice();return;}
@@ -562,9 +582,9 @@ function renderCleanResult(){
 async function copyGroupsText(){if(!currentGroups)return;const title=els.distName.value.trim()||'Répartition';const text=`${title}\n\n${exportText(currentGroups)}`;try{await navigator.clipboard.writeText(text);alert('La répartition a été copiée dans le presse-papiers.')}catch(e){alert(text)}}
 function renderResult(){if(!currentGroups)return;if(els.distType.value==='manual'){renderManual();return}
 const warning=els.distType.value==='level'?levelGoalkeeperWarnings(currentGroups):'';
-els.result.innerHTML=`<div class="card"><div class="subhead"><h2>Résultat</h2><div class="generation-options"><label class="inline-check"><input id="applyRestrictionsResult" type="checkbox" ${applyRestrictions?'checked':''}> 🚫 Appliquer les restrictions joueurs</label></div></div>${warning}${renderEditResult()}<div class="group-grid">${groupMarkup(currentGroups)}</div><div class="actions"><button type="button" id="btnSaveCurrent" class="primary">💾 Enregistrer cette répartition</button><button type="button" id="btnExportPNG">🖼️ Image</button><button type="button" id="btnPrintGroups">📄 Imprimer / PDF</button><button type="button" id="btnShareGroups">📤 Partager</button><button type="button" id="btnCleanResult">📺 Affichage match</button><button type="button" id="btnCopyGroups">📋 Copier</button></div></div>`;
-$('#applyRestrictionsResult')?.addEventListener('change',e=>{applyRestrictions=e.target.checked;renderResult()});$('#btnSaveCurrent').addEventListener('click',saveCurrent);$('#btnExportPNG').addEventListener('click',exportGroupsPNG);$('#btnPrintGroups').addEventListener('click',printGroups);$('#btnShareGroups').addEventListener('click',shareGroups);
-$('#btnRegenerate').addEventListener('click',generate);$('#btnComplete').addEventListener('click',autoCompleteCurrent);$('#btnCleanResult').addEventListener('click',renderCleanResult);$('#btnCopyGroups').addEventListener('click',copyGroupsText);$$('#result [data-move-player]').forEach(b=>b.addEventListener('click',()=>movePlayerPrompt(b.dataset.movePlayer)));$$('#result [data-lock-player]').forEach(b=>b.addEventListener('click',()=>toggleLock(b.dataset.lockPlayer)));$$('#result [data-remove-player]').forEach(b=>b.addEventListener('click',()=>removePlayerFromCurrent(b.dataset.removePlayer)));
+els.result.innerHTML=`<div class="card"><div class="subhead"><h2>Résultat</h2><div class="generation-options"><label class="inline-check"><input id="applyRestrictionsResult" type="checkbox" ${applyRestrictions?'checked':''}> 🚫 Appliquer les restrictions joueurs</label></div></div>${warning}${resultAlerts()}${renderEditResult()}<div class="group-grid">${groupMarkup(currentGroups)}</div><div class="actions"><button type="button" id="btnSaveCurrent" class="primary">💾 Enregistrer cette répartition</button><button type="button" id="btnExportPNG">🖼️ Image</button><button type="button" id="btnPrintGroups">📄 Imprimer / PDF</button><button type="button" id="btnShareGroups">📤 Partager</button><button type="button" id="btnCleanResult">📺 Affichage match</button><button type="button" id="btnCopyGroups">📋 Copier</button></div></div>`;
+$('#applyRestrictionsResult')?.addEventListener('change',e=>{applyRestrictions=e.target.checked;if(els.applyRestrictions)els.applyRestrictions.checked=applyRestrictions;renderResult()});$('#btnSaveCurrent').addEventListener('click',saveCurrent);$('#btnExportPNG').addEventListener('click',exportGroupsPNG);$('#btnPrintGroups').addEventListener('click',printGroups);$('#btnShareGroups').addEventListener('click',shareGroups);
+$('#btnRegenerate').addEventListener('click',generate);$('#btnComplete').addEventListener('click',autoCompleteCurrent);$('#btnPlaceMissing')?.addEventListener('click',()=>completeManual(els.distType.value==='level'?'level':'balanced'));$('#btnCleanResult').addEventListener('click',renderCleanResult);$('#btnCopyGroups').addEventListener('click',copyGroupsText);$$('#result [data-move-player]').forEach(b=>b.addEventListener('click',()=>movePlayerPrompt(b.dataset.movePlayer)));$$('#result [data-lock-player]').forEach(b=>b.addEventListener('click',()=>toggleLock(b.dataset.lockPlayer)));$$('#result [data-remove-player]').forEach(b=>b.addEventListener('click',()=>removePlayerFromCurrent(b.dataset.removePlayer)));
 }
 function generate(){
  const players=selectedPlayers(),n=Number(els.groupCount.value),type=els.distType.value; manualSelectedIds.clear();
@@ -580,29 +600,31 @@ function generate(){
 }
 function regenerateKeepingLocks(players,n,type){
  if(type==='manual'){renderManual();return;}
- const targets=targetGroupSizes(players.length,n), lockedByGroup=currentGroups.map(g=>g.filter(p=>p.locked)), lockedIds=new Set(lockedByGroup.flat().map(p=>p.id));
- if(lockedByGroup.some((g,i)=>g.length>targets[i])){alert('Un groupe contient trop de joueurs verrouillés pour conserver l’équilibre numérique.');return;}
+ const lockedByGroup=currentGroups.map(g=>g.filter(p=>p.locked&&players.some(x=>x.id===p.id)));
+ const lockedIds=new Set(lockedByGroup.flat().map(p=>p.id));
  const unlocked=players.filter(p=>!lockedIds.has(p.id));
- const result=lockedByGroup.map(g=>[...g]);
- const remainingTargets=targets.map((t,i)=>t-result[i].length);
- if(type==='level'){
-   const ordered=[...unlocked].sort((a,b)=>{const wa=Number(level(a.level)?.weight)||0,wb=Number(level(b.level)?.weight)||0;return wb-wa||a.name.localeCompare(b.name,'fr',{sensitivity:'base'});});
-   let k=0; for(let gi=0;gi<n;gi++){while(result[gi].length<targets[gi]&&k<ordered.length)result[gi].push(ordered[k++]);}
- } else {
-   const temp=generateBalancedGroups(unlocked,n, {reserved:remainingTargets, lockedByGroup:result});
-   if(temp){for(let i=0;i<n;i++)result[i].push(...temp[i]); repairCoverage(result,n);}
-   else { // fallback: greedy fill respecting exact targets
-     const rem=[...unlocked].sort((a,b)=>(Number(level(b.level)?.weight)||0)-(Number(level(a.level)?.weight)||0));
-     for(const p of rem){let candidates=[];for(let gi=0;gi<n;gi++)if(result[gi].length<targets[gi]&&!violates(result[gi],p))candidates.push(gi);if(!candidates.length){alert('Impossible de régénérer sans violer une contrainte « jamais ensemble ».');return;}candidates.sort((a,b)=>scoreGroup(result[a])-scoreGroup(result[b]));result[candidates[0]].push(p);}
-   }
- }
+ const targets=smartTargets(lockedByGroup,players.length,n);
+ if(lockedByGroup.some((g,i)=>g.length>targets[i])){alert('Un groupe contient trop de joueurs verrouillés pour conserver l’équilibre numérique.');return;}
+ let result=null;
+ if(type==='level'){const next=lockedByGroup.map(g=>[...g]);if(fillByLevel(next,targets,unlocked))result=next;}
+ else result=generateBalancedGroups(unlocked,n,{reserved:targets.map((t,i)=>t-lockedByGroup[i].length),base:lockedByGroup});
+ if(!result){alert('Impossible de régénérer sans violer une contrainte « jamais ensemble ».');return;}
  currentGroups=result; renderResult();
 }
-function saveCurrent(){const name=els.distName.value.trim()||`Répartition du ${new Date().toLocaleDateString('fr-FR')}`;state.history.unshift({id:Date.now(),name,type:els.distType.value,created:new Date().toISOString(),groups:currentGroups.map(g=>g.map(p=>({...p})))});save();renderHistory();alert('Répartition enregistrée.');showPage('history')}
+function saveCurrent(){
+ const miss=unplacedPlayers();
+ if(miss.length&&!confirm(`${miss.length} joueur${miss.length>1?'s':''} non placé${miss.length>1?'s':''} (${miss.map(p=>p.name).join(', ')}). Enregistrer quand même ?`))return;
+ const name=els.distName.value.trim()||`Répartition du ${new Date().toLocaleDateString('fr-FR')}`;
+ const entry={name,type:els.distType.value,groups:currentGroups.map(g=>g.map(p=>({...p})))};
+ const old=historyEditingId!=null?state.history.find(h=>h.id===historyEditingId):null;
+ if(old&&confirm(`Mettre à jour « ${old.name} » ?\n\nOK = remplacer l’original\nAnnuler = enregistrer une copie`))Object.assign(old,entry,{updated:new Date().toISOString()});
+ else state.history.unshift({id:Date.now(),created:new Date().toISOString(),...entry});
+ historyEditingId=null; save();renderHistory();alert('Répartition enregistrée.');showPage('history');
+}
 function renderHistory(){els.historyList.innerHTML=state.history.length?state.history.map(h=>`<div class="history"><b>${esc(h.name)}</b><div class="small muted">${new Date(h.created).toLocaleString('fr-FR')} • ${h.groups.length} groupes • ${h.type==='level'?'Niveau':h.type==='balanced'?'Homogènes':'Manuelle'}</div><div class="history-actions"><button type="button" data-view-history="${h.id}">Voir</button><button type="button" data-edit-history="${h.id}">✏️ Reprendre</button><button type="button" data-delete-history="${h.id}">Supprimer</button></div></div>`).join(''):'<div class="empty">Aucune répartition enregistrée.</div>'}
-function viewHistory(id){const h=state.history.find(x=>x.id===Number(id));if(!h)return;historyEditingId=h.id;const byId=new Map(state.players.map(p=>[p.id,p]));currentGroups=h.groups.map(g=>g.map(x=>({...byId.get(x.id)||x,locked:!!x.locked})));currentPool=currentGroups.flat().map(p=>byId.get(p.id)||p);els.distType.value=h.type;els.groupCount.value=String(h.groups.length);els.distName.value=h.name;showPage('create');renderCreate();setTimeout(()=>{currentGroups=h.groups.map(g=>g.map(x=>({...byId.get(x.id)||x,locked:!!x.locked})));currentPool=currentGroups.flat();const ids=new Set(currentPool.map(p=>p.id));$$('#attendance input[type=checkbox]').forEach(c=>c.checked=ids.has(Number(c.dataset.id)));renderResult();},0)}
-function addPlayer(){editingId=null;els.dialogTitle.textContent='Ajouter un joueur';els.playerName.value='';els.playerGoalkeeper.checked=false;els.playerDefender.checked=false;els.playerAttacker.checked=false;els.playerWinger.checked=false;renderLevelSelect(els.playerLevel,state.levels[0]?.id);els.playerPostesBox.hidden=!state.postes.enabled;els.dialog.showModal();setTimeout(()=>els.playerName.focus(),50)}
-function editPlayer(id){const p=state.players.find(x=>x.id===Number(id));if(!p)return;editingId=p.id;els.dialogTitle.textContent='Modifier le joueur';els.playerName.value=p.name;els.playerGoalkeeper.checked=!!p.goalkeeper;els.playerDefender.checked=!!p.defender;els.playerAttacker.checked=!!p.attacker;els.playerWinger.checked=!!p.winger;renderLevelSelect(els.playerLevel,p.level);els.playerPostesBox.hidden=!state.postes.enabled;els.dialog.showModal()}
+function viewHistory(id,clean){const h=state.history.find(x=>x.id===Number(id));if(!h)return;historyEditingId=h.id;const byId=new Map(state.players.map(p=>[p.id,p]));currentGroups=h.groups.map(g=>g.map(x=>({...byId.get(x.id)||x,locked:!!x.locked})));currentPool=currentGroups.flat().map(p=>byId.get(p.id)||p);els.distType.value=h.type;els.groupCount.value=String(h.groups.length);els.distName.value=h.name;showPage('create');renderCreate();setTimeout(()=>{currentGroups=h.groups.map(g=>g.map(x=>({...byId.get(x.id)||x,locked:!!x.locked})));currentPool=currentGroups.flat();const ids=new Set(currentPool.map(p=>p.id));$$('#attendance input[type=checkbox]').forEach(c=>c.checked=ids.has(Number(c.dataset.id)));absentIds=new Set(state.players.filter(p=>!ids.has(p.id)).map(p=>p.id));manualPool=[...currentPool];updateAttendanceCount();clean?renderCleanResult():renderResult();},0)}
+function addPlayer(){editingId=null;els.dialogTitle.textContent='Ajouter un joueur';$('#btnDeletePlayer').hidden=true;els.playerName.value='';els.playerGoalkeeper.checked=false;els.playerDefender.checked=false;els.playerAttacker.checked=false;els.playerWinger.checked=false;renderLevelSelect(els.playerLevel,state.levels[0]?.id);els.playerPostesBox.hidden=!state.postes.enabled;els.dialog.showModal();setTimeout(()=>els.playerName.focus(),50)}
+function editPlayer(id){const p=state.players.find(x=>x.id===Number(id));if(!p)return;editingId=p.id;els.dialogTitle.textContent='Modifier le joueur';$('#btnDeletePlayer').hidden=false;els.playerName.value=p.name;els.playerGoalkeeper.checked=!!p.goalkeeper;els.playerDefender.checked=!!p.defender;els.playerAttacker.checked=!!p.attacker;els.playerWinger.checked=!!p.winger;renderLevelSelect(els.playerLevel,p.level);els.playerPostesBox.hidden=!state.postes.enabled;els.dialog.showModal()}
 function bind(){
  els.nav.forEach(b=>b.addEventListener('click',()=>{if(b.dataset.page==='home'){showPage('home')}else if(state){showPage(b.dataset.page)}}));
  if(els.btnHome)els.btnHome.addEventListener('click',()=>showPage('home'));
@@ -612,15 +634,47 @@ function bind(){
  els.btnAddPlayer.addEventListener('click',addPlayer);els.postesEnabled?.addEventListener('change',()=>{state.postes.enabled=els.postesEnabled.checked;save();renderSettings();});els.postesDefender?.addEventListener('change',()=>{state.postes.defender=els.postesDefender.checked;save();});els.postesAttacker?.addEventListener('change',()=>{state.postes.attacker=els.postesAttacker.checked;save();});els.postesWinger?.addEventListener('change',()=>{state.postes.winger=els.postesWinger.checked;save();});els.btnImportPlayers?.addEventListener('click',()=>els.playerImportFile?.click());els.playerImportFile?.addEventListener('change',e=>{const f=e.target.files?.[0];if(f)importPlayersFile(f);e.target.value=''});els.btnExportPlayers?.addEventListener('click',exportPlayersCSV);els.btnCancelDialog.addEventListener('click',()=>els.dialog.close());
  els.form.addEventListener('submit',e=>{e.preventDefault();const name=els.playerName.value.trim();if(!name)return;if(editingId!=null){const p=state.players.find(x=>x.id===editingId);p.name=name;p.level=Number(els.playerLevel.value);p.goalkeeper=els.playerGoalkeeper.checked;p.defender=els.playerDefender.checked;p.attacker=els.playerAttacker.checked;p.winger=els.playerWinger.checked}else state.players.push({id:Date.now(),name,level:Number(els.playerLevel.value),goalkeeper:els.playerGoalkeeper.checked,defender:els.playerDefender.checked,attacker:els.playerAttacker.checked,winger:els.playerWinger.checked});save();renderPlayers();renderCreate();renderSettings();els.dialog.close()});
  els.playerList.addEventListener('click',e=>{const b=e.target.closest('[data-edit]');if(b)editPlayer(b.dataset.edit)}); els.playerSearch?.addEventListener('input',renderPlayers);
- els.attendance.addEventListener('change',updateAttendanceCount);els.btnAll.addEventListener('click',()=>{$$('#attendance input').forEach(x=>x.checked=true);updateAttendanceCount()});els.btnNone.addEventListener('click',()=>{$$('#attendance input').forEach(x=>x.checked=false);updateAttendanceCount()});els.btnGenerate.addEventListener('click',generate);
+ els.attendance.addEventListener('change',e=>{const c=e.target.closest('input[data-id]');if(c){const id=Number(c.dataset.id);c.checked?absentIds.delete(id):absentIds.add(id)}updateAttendanceCount()});els.btnAll.addEventListener('click',()=>{absentIds.clear();$$('#attendance input').forEach(x=>x.checked=true);updateAttendanceCount()});els.btnNone.addEventListener('click',()=>{state.players.forEach(p=>absentIds.add(p.id));$$('#attendance input').forEach(x=>x.checked=false);updateAttendanceCount()});els.btnGenerate.addEventListener('click',()=>{historyEditingId=null;generate()});
  els.btnAddLevel.addEventListener('click',()=>{const name=els.newLevelName.value.trim();if(!name){alert('Indique un nom de niveau.');return}const id=Date.now(); const used=new Set(state.levels.map(l=>l.color)); const color=LEVEL_COLORS.find(c=>!used.has(c)); if(!color){alert('La palette des niveaux est limitée à 10 couleurs. Supprime ou réutilise un niveau avant d’en ajouter un autre.');return;} state.levels.push({id,name,emoji:els.newLevelEmoji.value.trim()||'⚪',color,weight:1});autoWeightLevels();save();els.newLevelName.value='';els.newLevelEmoji.value='';renderSettings();renderPlayers();renderCreate()});
  els.levelsSettings.addEventListener('change',e=>{const id=Number(e.target.dataset.levelName);const l=state.levels.find(x=>x.id===id);if(!l)return;l.name=e.target.value.trim()||l.name;autoWeightLevels();save();renderPlayers();renderCreate();renderSettings()});
  els.levelsSettings.addEventListener('click',e=>{const up=e.target.closest('[data-level-up]'),down=e.target.closest('[data-level-down]');if(up||down){const id=Number((up||down).dataset[up?'levelUp':'levelDown']);const i=state.levels.findIndex(x=>x.id===id),j=i+(up?-1:1);if(i>=0&&j>=0&&j<state.levels.length){[state.levels[i],state.levels[j]]=[state.levels[j],state.levels[i]];autoWeightLevels();save();renderSettings();renderPlayers();renderCreate();}return}const b=e.target.closest('[data-delete-level]');if(!b)return;const id=Number(b.dataset.deleteLevel);if(state.levels.length<=1){alert('Il faut conserver au moins un niveau.');return}if(state.players.some(p=>p.level===id)){alert('Ce niveau est encore utilisé par un joueur. Change d’abord leur niveau.');return}state.levels=state.levels.filter(l=>l.id!==id);save();renderSettings();renderCreate();renderPlayers()});
  els.btnAddRule.addEventListener('click',()=>{const a=Number(els.ruleA.value),b=Number(els.ruleB.value);if(!a||!b||a===b){alert('Choisis deux joueurs différents.');return}if(state.rules.some(r=>(Number(r[0])===a&&Number(r[1])===b)||(Number(r[0])===b&&Number(r[1])===a))){alert('Cette règle existe déjà.');return}state.rules.push([a,b]);save();renderSettings()});
  els.rulesList.addEventListener('click',e=>{const b=e.target.closest('[data-delete-rule]');if(!b)return;state.rules.splice(Number(b.dataset.deleteRule),1);save();renderSettings()});
  const acModeLevel=$('#btnAutoCompleteLevel'),acModeBalanced=$('#btnAutoCompleteBalanced'),acModeCancel=$('#btnAutoCompleteCancel'); if(acModeLevel)acModeLevel.addEventListener('click',()=>{$('#autoCompleteDialog').close();completeManual('level')}); if(acModeBalanced)acModeBalanced.addEventListener('click',()=>{$('#autoCompleteDialog').close();completeManual('balanced')}); if(acModeCancel)acModeCancel.addEventListener('click',()=>$('#autoCompleteDialog').close());
- els.historyList.addEventListener('click',e=>{const v=e.target.closest('[data-view-history]'),m=e.target.closest('[data-edit-history]'),d=e.target.closest('[data-delete-history]');if(v)viewHistory(v.dataset.viewHistory);if(m)viewHistory(m.dataset.editHistory);if(d&&confirm('Supprimer cette répartition ?')){state.history=state.history.filter(h=>h.id!==Number(d.dataset.deleteHistory));save();renderHistory()}});
+ els.historyList.addEventListener('click',e=>{const v=e.target.closest('[data-view-history]'),m=e.target.closest('[data-edit-history]'),d=e.target.closest('[data-delete-history]');if(v)viewHistory(v.dataset.viewHistory,true);if(m)viewHistory(m.dataset.editHistory,false);if(d&&confirm('Supprimer cette répartition ?')){state.history=state.history.filter(h=>h.id!==Number(d.dataset.deleteHistory));save();renderHistory()}});
 }
-function init(){bind();if(currentFolderId&&state){renderPlayers();renderCreate();renderSettings();renderHistory();showPage('players')}else{showPage('home')}}
+function bindV24(){
+ $('#btnDeletePlayer')?.addEventListener('click',()=>{
+   const p=state.players.find(x=>x.id===editingId);if(!p)return;
+   const nb=state.rules.filter(r=>Number(r[0])===p.id||Number(r[1])===p.id).length;
+   if(!confirm(`Supprimer « ${p.name} » ?`+(nb?`\n\n${nb} règle(s) « jamais ensemble » liée(s) à ce joueur seront supprimée(s).`:'')+'\n\nLes répartitions déjà enregistrées ne sont pas modifiées.'))return;
+   state.players=state.players.filter(x=>x.id!==p.id);
+   state.rules=state.rules.filter(r=>Number(r[0])!==p.id&&Number(r[1])!==p.id);
+   absentIds.delete(p.id);
+   save();renderPlayers();renderCreate();renderSettings();els.dialog.close();
+ });
+ $('#btnBackup')?.addEventListener('click',()=>{
+   const data={app:'groupes-foot',schema:1,exported:new Date().toISOString(),root:{folders:root.folders}};
+   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
+   a.download=`groupes-foot-sauvegarde-${new Date().toISOString().slice(0,10)}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+ });
+ $('#btnRestore')?.addEventListener('click',()=>$('#backupFile').click());
+ $('#backupFile')?.addEventListener('change',e=>{
+   const f=e.target.files?.[0];e.target.value='';if(!f)return;
+   const r=new FileReader();
+   r.onload=()=>{
+     try{
+       const obj=JSON.parse(r.result),folders=obj?.root?.folders;
+       if(obj?.app!=='groupes-foot'||!Array.isArray(folders)||!folders.length)throw new Error('format');
+       if(!confirm(`Restaurer ${folders.length} groupe${folders.length>1?'s':''} ? Les données actuelles de cet appareil seront remplacées.`))return;
+       root={folders:folders.map(x=>({id:Number(x.id)||Date.now(),name:x.name||'Groupe',data:normalizeFolderData(x.data)})),currentFolderId:null};
+       currentFolderId=null;state=null;currentGroups=null;saveRoot();renderHome();showPage('home');alert('Sauvegarde restaurée.');
+     }catch(err){alert('Fichier de sauvegarde invalide.')}
+   };
+   r.onerror=()=>alert('Impossible de lire ce fichier.');r.readAsText(f,'UTF-8');
+ });
+ try{navigator.storage?.persist?.()}catch(_){}
+}
+function init(){bind();bindV24();if(currentFolderId&&state){renderPlayers();renderCreate();renderSettings();renderHistory();showPage('players')}else{showPage('home')}}
 init();
 })();
