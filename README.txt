@@ -1,4 +1,15 @@
-GROUPES FOOT V24
+GROUPES FOOT V26
+
+V26 :
+- bouton « Coller » dans Présents : colle une liste de noms (WhatsApp, notes…) et les joueurs reconnus sont sélectionnés (les autres sont décochés). Numéros, puces, émojis et parenthèses ignorés ; accents/casse indifférents ; un début de prénom suffit s'il est unique. Les noms non reconnus ou ambigus sont signalés.
+
+V25 (précédent) :
+
+V25 :
+- recherche par début de prénom (insensible aux accents et à la casse) et filtre par niveau, sur la liste « Mes joueurs » et sur la liste « Présents » ;
+- « Tous » / « Aucun » s'appliquent aux joueurs affichés (utile avec un filtre) ; les présents masqués par un filtre restent pris en compte à la génération.
+
+V24 :
 
 PWA de gestion des groupes de football. Données stockées localement (clé inchangée : tes données V23 sont conservées).
 

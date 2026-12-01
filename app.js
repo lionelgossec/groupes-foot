@@ -82,7 +82,7 @@ function deleteFolder(id){
 function openFolder(id){
   const f=root.folders.find(x=>x.id===Number(id)); if(!f)return;
   currentFolderId=f.id; state=normalizeFolderData(f.data); root.currentFolderId=currentFolderId; saveRoot();
-  currentGroups=null; manualPool=[]; currentPool=[]; manualSelectedIds.clear(); historyEditingId=null; absentIds.clear();
+  currentGroups=null; manualPool=[]; currentPool=[]; manualSelectedIds.clear(); historyEditingId=null; absentIds.clear(); playerLv=null; attLv=null; {const pr=$('#pasteReport');if(pr)pr.hidden=true;} if(els.playerSearch)els.playerSearch.value=''; {const as=$('#attendanceSearch');if(as)as.value='';}
   showPage('players'); renderPlayers(); renderCreate(); renderSettings(); renderHistory();
 }
 function addFolder(){
@@ -91,8 +91,7 @@ function addFolder(){
 }
 function renderPlayers(){
   els.playerCount.textContent=`(${state.players.length})`;
-  const q=normalizeImportName(els.playerSearch?.value||'').toLocaleLowerCase('fr-FR');
-  const players=[...state.players].filter(p=>!q||p.name.toLocaleLowerCase('fr-FR').includes(q)).sort((a,b)=>a.name.localeCompare(b.name,'fr',{sensitivity:'base'}));
+  playerLv=validLv(playerLv);renderChips($('#playerLevels'),playerLv);const players=filterPlayers(els.playerSearch?.value||'',playerLv);
   const counts=state.levels.map(l=>({l,n:state.players.filter(p=>p.level===l.id).length}));
   const summary=`<div class="level-summary"><b>Effectif par niveau</b><div class="level-summary-list">${counts.map(x=>`<span class="level-summary-item"><i style="background:${x.l.color}"></i>${esc(x.l.name)} <strong>${x.n}</strong></span>`).join('')}<span class="level-summary-total">Total <strong>${state.players.length}</strong></span></div></div>`;
   els.playerList.innerHTML=summary+players.map(p=>`<div class="player"><div class="left"><span class="level-dot" style="background:${level(p.level)?.color||LEVEL_COLORS[0]}" title="${esc(level(p.level)?.name||'Niveau')}"></span><b>${esc(p.name)}</b><span class="muted">${esc(level(p.level)?.name||'Niveau')}</span></div><button type="button" data-edit="${p.id}">Modifier</button></div>`).join('')||summary+'<div class="empty">Aucun joueur correspondant.</div>';
@@ -194,8 +193,15 @@ function exportPlayersCSV(){
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='groupes-foot-joueurs.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
 function renderLevelSelect(select,selected){select.innerHTML=state.levels.map(l=>`<option value="${l.id}" style="color:${l.color}">● ${l.emoji} ${esc(l.name)}</option>`).join('');if(selected!=null)select.value=String(selected)}
-function renderAttendance(){const sorted=[...state.players].sort((a,b)=>a.name.localeCompare(b.name,'fr',{sensitivity:'base'}));els.attendance.innerHTML=sorted.map(p=>`<label class="check"><input type="checkbox" data-id="${p.id}" ${absentIds.has(p.id)?'':'checked'}><span class="level-dot" style="background:${level(p.level)?.color||LEVEL_COLORS[0]}"></span><b>${esc(p.name)}</b><span class="muted">${esc(level(p.level)?.name||'')}</span></label>`).join('');updateAttendanceCount()}
-function updateAttendanceCount(){els.attendanceCount.textContent=`(${$$('#attendance input:checked').length}/${state.players.length})`}
+let playerLv=null, attLv=null;
+const normTxt=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+function nameMatches(name,q){q=normTxt(q);if(!q)return true;const n=normTxt(name);return n.startsWith(q)||n.split(/[\s\-'’]+/).some(w=>w.startsWith(q))}
+function validLv(v){return v!=null&&state.levels.some(l=>l.id===v)?v:null}
+function filterPlayers(q,lv){return state.players.filter(p=>(lv==null||Number(p.level)===lv)&&nameMatches(p.name,q)).sort((a,b)=>a.name.localeCompare(b.name,'fr',{sensitivity:'base'}))}
+function renderChips(el,cur){if(!el)return;el.innerHTML=`<button type="button" class="chip ${cur==null?'active':''}" data-lv="">Tous <b>${state.players.length}</b></button>`+state.levels.map(l=>`<button type="button" class="chip ${cur===l.id?'active':''}" data-lv="${l.id}"><i style="background:${l.color}"></i>${esc(l.name)} <b>${state.players.filter(p=>Number(p.level)===l.id).length}</b></button>`).join('')}
+function visibleAttendance(){return filterPlayers($('#attendanceSearch')?.value||'',validLv(attLv))}
+function renderAttendance(){attLv=validLv(attLv);renderChips($('#attendanceLevels'),attLv);els.attendance.innerHTML=visibleAttendance().map(p=>`<label class="check"><input type="checkbox" data-id="${p.id}" ${absentIds.has(p.id)?'':'checked'}><span class="level-dot" style="background:${level(p.level)?.color||LEVEL_COLORS[0]}"></span><b>${esc(p.name)}</b><span class="muted">${esc(level(p.level)?.name||'')}</span></label>`).join('')||'<div class="empty">Aucun joueur correspondant.</div>';updateAttendanceCount()}
+function updateAttendanceCount(){els.attendanceCount.textContent=`(${state.players.filter(p=>!absentIds.has(p.id)).length}/${state.players.length})`}
 function fillGroupCount(){const old=Number(els.groupCount.value)||4;els.groupCount.innerHTML='';for(let i=2;i<=Math.min(10,Math.max(2,state.players.length));i++)els.groupCount.insertAdjacentHTML('beforeend',`<option value="${i}">${i} groupes</option>`);els.groupCount.value=String(Math.min(old,Math.min(10,state.players.length)))}
 function renderCreate(){fillGroupCount();renderAttendance()}
 function autoWeightLevels(){
@@ -210,7 +216,7 @@ function renderSettings(){
  if(els.postesEnabled){els.postesEnabled.checked=!!state.postes.enabled;els.postesOptions.hidden=!state.postes.enabled;els.postesDefender.checked=!!state.postes.defender;els.postesAttacker.checked=!!state.postes.attacker;els.postesWinger.checked=!!state.postes.winger;}
  els.rulesList.innerHTML=state.rules.length?state.rules.map((r,i)=>{const a=state.players.find(p=>p.id===Number(r[0])),b=state.players.find(p=>p.id===Number(r[1]));return a&&b?`<div class="rule">🚫 <b>${esc(a.name)}</b> + <b>${esc(b.name)}</b><button type="button" data-delete-rule="${i}">Supprimer</button></div>`:''}).join(''):'<div class="empty">Aucune règle de séparation.</div>';
 }
-function selectedPlayers(){const ids=new Set($$('#attendance input:checked').map(x=>Number(x.dataset.id)));return state.players.filter(p=>ids.has(p.id))}
+function selectedPlayers(){return state.players.filter(p=>!absentIds.has(p.id))}
 function violates(group,p){if(!applyRestrictions)return false;return group.some(x=>state.rules.some(r=>(Number(r[0])===x.id&&Number(r[1])===p.id)||(Number(r[1])===x.id&&Number(r[0])===p.id)))}
 function scoreGroup(g){return g.reduce((s,p)=>s+(Number(level(p.level)?.weight)||0),0)}
 function groupKeyPair(a,b){return a<b?`${a}-${b}`:`${b}-${a}`}
@@ -634,7 +640,7 @@ function bind(){
  els.btnAddPlayer.addEventListener('click',addPlayer);els.postesEnabled?.addEventListener('change',()=>{state.postes.enabled=els.postesEnabled.checked;save();renderSettings();});els.postesDefender?.addEventListener('change',()=>{state.postes.defender=els.postesDefender.checked;save();});els.postesAttacker?.addEventListener('change',()=>{state.postes.attacker=els.postesAttacker.checked;save();});els.postesWinger?.addEventListener('change',()=>{state.postes.winger=els.postesWinger.checked;save();});els.btnImportPlayers?.addEventListener('click',()=>els.playerImportFile?.click());els.playerImportFile?.addEventListener('change',e=>{const f=e.target.files?.[0];if(f)importPlayersFile(f);e.target.value=''});els.btnExportPlayers?.addEventListener('click',exportPlayersCSV);els.btnCancelDialog.addEventListener('click',()=>els.dialog.close());
  els.form.addEventListener('submit',e=>{e.preventDefault();const name=els.playerName.value.trim();if(!name)return;if(editingId!=null){const p=state.players.find(x=>x.id===editingId);p.name=name;p.level=Number(els.playerLevel.value);p.goalkeeper=els.playerGoalkeeper.checked;p.defender=els.playerDefender.checked;p.attacker=els.playerAttacker.checked;p.winger=els.playerWinger.checked}else state.players.push({id:Date.now(),name,level:Number(els.playerLevel.value),goalkeeper:els.playerGoalkeeper.checked,defender:els.playerDefender.checked,attacker:els.playerAttacker.checked,winger:els.playerWinger.checked});save();renderPlayers();renderCreate();renderSettings();els.dialog.close()});
  els.playerList.addEventListener('click',e=>{const b=e.target.closest('[data-edit]');if(b)editPlayer(b.dataset.edit)}); els.playerSearch?.addEventListener('input',renderPlayers);
- els.attendance.addEventListener('change',e=>{const c=e.target.closest('input[data-id]');if(c){const id=Number(c.dataset.id);c.checked?absentIds.delete(id):absentIds.add(id)}updateAttendanceCount()});els.btnAll.addEventListener('click',()=>{absentIds.clear();$$('#attendance input').forEach(x=>x.checked=true);updateAttendanceCount()});els.btnNone.addEventListener('click',()=>{state.players.forEach(p=>absentIds.add(p.id));$$('#attendance input').forEach(x=>x.checked=false);updateAttendanceCount()});els.btnGenerate.addEventListener('click',()=>{historyEditingId=null;generate()});
+ els.attendance.addEventListener('change',e=>{const c=e.target.closest('input[data-id]');if(c){const id=Number(c.dataset.id);c.checked?absentIds.delete(id):absentIds.add(id)}updateAttendanceCount()});els.btnAll.addEventListener('click',()=>{visibleAttendance().forEach(p=>absentIds.delete(p.id));renderAttendance()});els.btnNone.addEventListener('click',()=>{visibleAttendance().forEach(p=>absentIds.add(p.id));renderAttendance()});els.btnGenerate.addEventListener('click',()=>{historyEditingId=null;generate()});
  els.btnAddLevel.addEventListener('click',()=>{const name=els.newLevelName.value.trim();if(!name){alert('Indique un nom de niveau.');return}const id=Date.now(); const used=new Set(state.levels.map(l=>l.color)); const color=LEVEL_COLORS.find(c=>!used.has(c)); if(!color){alert('La palette des niveaux est limitée à 10 couleurs. Supprime ou réutilise un niveau avant d’en ajouter un autre.');return;} state.levels.push({id,name,emoji:els.newLevelEmoji.value.trim()||'⚪',color,weight:1});autoWeightLevels();save();els.newLevelName.value='';els.newLevelEmoji.value='';renderSettings();renderPlayers();renderCreate()});
  els.levelsSettings.addEventListener('change',e=>{const id=Number(e.target.dataset.levelName);const l=state.levels.find(x=>x.id===id);if(!l)return;l.name=e.target.value.trim()||l.name;autoWeightLevels();save();renderPlayers();renderCreate();renderSettings()});
  els.levelsSettings.addEventListener('click',e=>{const up=e.target.closest('[data-level-up]'),down=e.target.closest('[data-level-down]');if(up||down){const id=Number((up||down).dataset[up?'levelUp':'levelDown']);const i=state.levels.findIndex(x=>x.id===id),j=i+(up?-1:1);if(i>=0&&j>=0&&j<state.levels.length){[state.levels[i],state.levels[j]]=[state.levels[j],state.levels[i]];autoWeightLevels();save();renderSettings();renderPlayers();renderCreate();}return}const b=e.target.closest('[data-delete-level]');if(!b)return;const id=Number(b.dataset.deleteLevel);if(state.levels.length<=1){alert('Il faut conserver au moins un niveau.');return}if(state.players.some(p=>p.level===id)){alert('Ce niveau est encore utilisé par un joueur. Change d’abord leur niveau.');return}state.levels=state.levels.filter(l=>l.id!==id);save();renderSettings();renderCreate();renderPlayers()});
@@ -643,7 +649,55 @@ function bind(){
  const acModeLevel=$('#btnAutoCompleteLevel'),acModeBalanced=$('#btnAutoCompleteBalanced'),acModeCancel=$('#btnAutoCompleteCancel'); if(acModeLevel)acModeLevel.addEventListener('click',()=>{$('#autoCompleteDialog').close();completeManual('level')}); if(acModeBalanced)acModeBalanced.addEventListener('click',()=>{$('#autoCompleteDialog').close();completeManual('balanced')}); if(acModeCancel)acModeCancel.addEventListener('click',()=>$('#autoCompleteDialog').close());
  els.historyList.addEventListener('click',e=>{const v=e.target.closest('[data-view-history]'),m=e.target.closest('[data-edit-history]'),d=e.target.closest('[data-delete-history]');if(v)viewHistory(v.dataset.viewHistory,true);if(m)viewHistory(m.dataset.editHistory,false);if(d&&confirm('Supprimer cette répartition ?')){state.history=state.history.filter(h=>h.id!==Number(d.dataset.deleteHistory));save();renderHistory()}});
 }
+function parsePastedNames(text){
+  return String(text||'').split(/[\n\r;,]+/).map(x=>x
+    .replace(/\(.*?\)/g,' ')
+    .replace(/[\p{Extended_Pictographic}\uFE0F\u200d]/gu,' ')
+    .replace(/^\s*\d+\s*[.)\-:]?\s*/,'')
+    .replace(/^[\s\-–—•*·▪►>]+/,'')
+    .trim()).filter(Boolean);
+}
+function matchPasted(tokens){
+  const matched=new Set(),unknown=[],ambiguous=[];
+  const key=t=>' '+normTxt(t).replace(/[^a-z0-9]+/g,' ').trim()+' ';
+  tokens.forEach(tok=>{
+    const nt=normTxt(tok),kt=key(tok);
+    let c=state.players.filter(p=>normTxt(p.name)===nt);
+    if(!c.length){
+      const inc=state.players.filter(p=>kt.includes(key(p.name)));
+      const max=Math.max(0,...inc.map(p=>key(p.name).length));
+      c=inc.filter(p=>max>2&&key(p.name).length===max);
+    }
+    if(!c.length)c=state.players.filter(p=>nameMatches(p.name,tok));
+    if(c.length===1)matched.add(c[0].id);
+    else if(c.length>1)ambiguous.push({tok,names:c.map(p=>p.name)});
+    else unknown.push(tok);
+  });
+  return {matched,unknown,ambiguous};
+}
+function applyPaste(text){
+  const r=matchPasted(parsePastedNames(text)),box=$('#pasteReport');
+  let html='';
+  if(r.matched.size){
+    state.players.forEach(p=>r.matched.has(p.id)?absentIds.delete(p.id):absentIds.add(p.id));
+    attLv=null;const as=$('#attendanceSearch');if(as)as.value='';renderAttendance();
+    html+=`✅ <b>${r.matched.size} joueur${r.matched.size>1?'s':''} sélectionné${r.matched.size>1?'s':''}</b> sur ${state.players.length}.`;
+  }else html+='⚠️ <b>Aucun joueur reconnu</b> : la sélection n’a pas changé.';
+  if(r.unknown.length)html+=`<br>❓ Non reconnus : ${r.unknown.map(esc).join(', ')}`;
+  r.ambiguous.forEach(a=>html+=`<br>⚠️ « ${esc(a.tok)} » correspond à plusieurs joueurs : ${a.names.map(esc).join(', ')}`);
+  if(r.unknown.length||r.ambiguous.length)html+='<br><span class="muted">Ajoute-les dans « Mes joueurs » ou précise le nom, puis recolle la liste.</span>';
+  box.innerHTML=html+' <button type="button" data-close>OK</button>';box.hidden=false;
+}
 function bindV24(){
+ const pd=$('#pasteDialog');
+ $('#btnPasteList')?.addEventListener('click',()=>{$('#pasteText').value='';pd.showModal()});
+ $('#btnPasteCancel')?.addEventListener('click',()=>pd.close());
+ $('#btnPasteClipboard')?.addEventListener('click',async()=>{try{$('#pasteText').value=await navigator.clipboard.readText()}catch(_){alert('Collage automatique indisponible : colle le texte à la main dans la zone.')}});
+ $('#pasteForm')?.addEventListener('submit',e=>{e.preventDefault();const t=$('#pasteText').value;pd.close();applyPaste(t)});
+ $('#pasteReport')?.addEventListener('click',e=>{if(e.target.closest('[data-close]'))e.currentTarget.hidden=true});
+ $('#playerLevels')?.addEventListener('click',e=>{const b=e.target.closest('[data-lv]');if(!b)return;playerLv=b.dataset.lv===''?null:Number(b.dataset.lv);renderPlayers()});
+ $('#attendanceLevels')?.addEventListener('click',e=>{const b=e.target.closest('[data-lv]');if(!b)return;attLv=b.dataset.lv===''?null:Number(b.dataset.lv);renderAttendance()});
+ $('#attendanceSearch')?.addEventListener('input',renderAttendance);
  $('#btnDeletePlayer')?.addEventListener('click',()=>{
    const p=state.players.find(x=>x.id===editingId);if(!p)return;
    const nb=state.rules.filter(r=>Number(r[0])===p.id||Number(r[1])===p.id).length;
