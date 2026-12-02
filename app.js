@@ -82,7 +82,7 @@ function deleteFolder(id){
 function openFolder(id){
   const f=root.folders.find(x=>x.id===Number(id)); if(!f)return;
   currentFolderId=f.id; state=normalizeFolderData(f.data); root.currentFolderId=currentFolderId; saveRoot();
-  currentGroups=null; manualPool=[]; currentPool=[]; manualSelectedIds.clear(); historyEditingId=null; absentIds.clear(); playerLv=null; attLv=null; {const pr=$('#pasteReport');if(pr)pr.hidden=true;} if(els.playerSearch)els.playerSearch.value=''; {const as=$('#attendanceSearch');if(as)as.value='';}
+  currentGroups=null; manualPool=[]; currentPool=[]; manualSelectedIds.clear(); historyEditingId=null; absentIds.clear(); playerLv=null; attLv=null; attCat=null; {const pr=$('#pasteReport');if(pr)pr.hidden=true;} if(els.playerSearch)els.playerSearch.value=''; {const as=$('#attendanceSearch');if(as)as.value='';}
   showPage('players'); renderPlayers(); renderCreate(); renderSettings(); renderHistory();
 }
 function addFolder(){
@@ -94,7 +94,7 @@ function renderPlayers(){
   playerLv=validLv(playerLv);renderChips($('#playerLevels'),playerLv);const players=filterPlayers(els.playerSearch?.value||'',playerLv);
   const counts=state.levels.map(l=>({l,n:state.players.filter(p=>p.level===l.id).length}));
   const summary=`<div class="level-summary"><b>Effectif par niveau</b><div class="level-summary-list">${counts.map(x=>`<span class="level-summary-item"><i style="background:${x.l.color}"></i>${esc(x.l.name)} <strong>${x.n}</strong></span>`).join('')}<span class="level-summary-total">Total <strong>${state.players.length}</strong></span></div></div>`;
-  els.playerList.innerHTML=summary+players.map(p=>`<div class="player"><div class="left"><span class="level-dot" style="background:${level(p.level)?.color||LEVEL_COLORS[0]}" title="${esc(level(p.level)?.name||'Niveau')}"></span><b>${esc(p.name)}</b><span class="muted">${esc(level(p.level)?.name||'Niveau')}</span></div><button type="button" data-edit="${p.id}">Modifier</button></div>`).join('')||summary+'<div class="empty">Aucun joueur correspondant.</div>';
+  els.playerList.innerHTML=summary+players.map(p=>`<div class="player"><div class="left"><span class="level-dot" style="background:${level(p.level)?.color||LEVEL_COLORS[0]}" title="${esc(level(p.level)?.name||'Niveau')}"></span><b>${esc(p.name)}</b>${p.category?`<span class="cat-tag">${esc(p.category)}</span>`:''}<span class="muted">${esc(level(p.level)?.name||'Niveau')}</span></div><button type="button" data-edit="${p.id}">Modifier</button></div>`).join('')||summary+'<div class="empty">Aucun joueur correspondant.</div>';
 }
 
 function normalizeImportName(v){return String(v??'').trim().replace(/\s+/g,' ')}
@@ -131,7 +131,8 @@ function parseImportText(text){
     keeper:['gardien','peut jouer gardien','goalkeeper','keeper'],
     defender:['defenseur','peut jouer defenseur','defender'],
     attacker:['attaquant','peut jouer attaquant','attacker'],
-    winger:['joueur de cote','peut jouer de cote','cote','ailier','winger']
+    winger:['joueur de cote','peut jouer de cote','cote','ailier','winger'],
+    category:['categorie','category','cat']
   };
   const hasHeader=Object.values(headerAliases).some(list=>normalized.some(h=>list.includes(h)));
   const headers=hasHeader?normalized:null;
@@ -150,7 +151,8 @@ function parseImportText(text){
       keeper:get(c,headerAliases.keeper,''),
       defender:get(c,headerAliases.defender,''),
       attacker:get(c,headerAliases.attacker,''),
-      winger:get(c,headerAliases.winger,'')
+      winger:get(c,headerAliases.winger,''),
+      category:normalizeImportName(get(c,headerAliases.category,''))
     };
   }).filter(x=>x.name);
 }
@@ -176,6 +178,7 @@ function importPlayersText(text){
     if(String(r.defender||'').trim()!=='')p.defender=keeperValue(r.defender);
     if(String(r.attacker||'').trim()!=='')p.attacker=keeperValue(r.attacker);
     if(String(r.winger||'').trim()!=='')p.winger=keeperValue(r.winger);
+    if(String(r.category||'').trim()!=='')p.category=normCat(r.category);
   });
   save();renderPlayers();renderCreate();renderSettings();
   let msg=`Import terminé : ${added} nouveau${added>1?'x':''} joueur${added>1?'s':''}, ${updated} joueur${updated>1?'s':''} déjà présent${updated>1?'s':''} mis à jour.`;
@@ -185,23 +188,34 @@ function importPlayersText(text){
 }
 function importPlayersFile(file){const reader=new FileReader();reader.onload=()=>importPlayersText(reader.result);reader.onerror=()=>alert('Impossible de lire ce fichier.');reader.readAsText(file,'UTF-8');}
 function exportPlayersCSV(){
-  const rows=[['Nom Prénom','Niveau','Gardien','Défenseur','Attaquant','Joueur de côté'],
+  const rows=[['Nom Prénom','Niveau','Gardien','Défenseur','Attaquant','Joueur de côté','Catégorie'],
     ...[...state.players].sort((a,b)=>a.name.localeCompare(b.name,'fr',{sensitivity:'base'}))
-      .map(p=>[p.name,level(p.level)?.name||'',p.goalkeeper?'Oui':'Non',p.defender?'Oui':'Non',p.attacker?'Oui':'Non',p.winger?'Oui':'Non'])];
+      .map(p=>[p.name,level(p.level)?.name||'',p.goalkeeper?'Oui':'Non',p.defender?'Oui':'Non',p.attacker?'Oui':'Non',p.winger?'Oui':'Non',p.category||''])];
   const csv='\uFEFF'+rows.map(row=>row.map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(';')).join('\r\n');
   const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='groupes-foot-joueurs.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
 function renderLevelSelect(select,selected){select.innerHTML=state.levels.map(l=>`<option value="${l.id}" style="color:${l.color}">● ${l.emoji} ${esc(l.name)}</option>`).join('');if(selected!=null)select.value=String(selected)}
-let playerLv=null, attLv=null;
+let playerLv=null, attLv=null, attCat=null;
+const normCat=c=>String(c||'').trim().replace(/^u\s*(\d+)$/i,'U$1');
+const catKey=c=>normTxt(normCat(c));
+function inCat(p,cat){return cat==null||(cat==='__none__'?!catKey(p.category):catKey(p.category)===catKey(cat))}
+function categoryList(){const m=new Map();state.players.forEach(p=>{const c=normCat(p.category);if(c&&!m.has(catKey(c)))m.set(catKey(c),c)});return [...m.values()].sort((a,b)=>a.localeCompare(b,'fr',{numeric:true,sensitivity:'base'}))}
+function validCat(v){if(v==null)return null;if(v==='__none__')return categoryList().length&&state.players.some(p=>!catKey(p.category))?v:null;return categoryList().some(c=>catKey(c)===catKey(v))?v:null}
+function renderCatChips(el,cur){if(!el)return;const cats=categoryList();if(!cats.length){el.innerHTML='';el.hidden=true;return}el.hidden=false;
+  const is=c=>cur!=null&&(c==='__none__'?cur==='__none__':cur!=='__none__'&&catKey(cur)===catKey(c));
+  const cnt=c=>state.players.filter(p=>inCat(p,c)).length;
+  el.innerHTML=`<button type="button" class="chip ${cur==null?'active':''}" data-cat="">Toutes <b>${state.players.length}</b></button>`+cats.map(c=>`<button type="button" class="chip ${is(c)?'active':''}" data-cat="${esc(c)}">${esc(c)} <b>${cnt(c)}</b></button>`).join('')+(state.players.some(p=>!catKey(p.category))?`<button type="button" class="chip ${is('__none__')?'active':''}" data-cat="__none__">Sans catégorie <b>${cnt('__none__')}</b></button>`:'')}
+function attendanceLabel(){const c=validCat(attCat),pool=state.players.filter(p=>inCat(p,c));const n=pool.filter(p=>!absentIds.has(p.id)).length;return `(${n}/${pool.length}${c!=null?' · '+(c==='__none__'?'sans catégorie':c):''})`}
+function fillCategoryOptions(){const d=$('#categoryOptions');if(!d)return;const all=[...new Set(['U6','U7','U8','U9','U10','U11','U12','U13',...categoryList()])];d.innerHTML=all.map(c=>`<option value="${esc(c)}"></option>`).join('')}
 const normTxt=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 function nameMatches(name,q){q=normTxt(q);if(!q)return true;const n=normTxt(name);return n.startsWith(q)||n.split(/[\s\-'’]+/).some(w=>w.startsWith(q))}
 function validLv(v){return v!=null&&state.levels.some(l=>l.id===v)?v:null}
-function filterPlayers(q,lv){return state.players.filter(p=>(lv==null||Number(p.level)===lv)&&nameMatches(p.name,q)).sort((a,b)=>a.name.localeCompare(b.name,'fr',{sensitivity:'base'}))}
+function filterPlayers(q,lv,cat){return state.players.filter(p=>(lv==null||Number(p.level)===lv)&&inCat(p,cat)&&nameMatches(p.name,q)).sort((a,b)=>a.name.localeCompare(b.name,'fr',{sensitivity:'base'}))}
 function renderChips(el,cur){if(!el)return;el.innerHTML=`<button type="button" class="chip ${cur==null?'active':''}" data-lv="">Tous <b>${state.players.length}</b></button>`+state.levels.map(l=>`<button type="button" class="chip ${cur===l.id?'active':''}" data-lv="${l.id}"><i style="background:${l.color}"></i>${esc(l.name)} <b>${state.players.filter(p=>Number(p.level)===l.id).length}</b></button>`).join('')}
-function visibleAttendance(){return filterPlayers($('#attendanceSearch')?.value||'',validLv(attLv))}
-function renderAttendance(){attLv=validLv(attLv);renderChips($('#attendanceLevels'),attLv);els.attendance.innerHTML=visibleAttendance().map(p=>`<label class="check"><input type="checkbox" data-id="${p.id}" ${absentIds.has(p.id)?'':'checked'}><span class="level-dot" style="background:${level(p.level)?.color||LEVEL_COLORS[0]}"></span><b>${esc(p.name)}</b><span class="muted">${esc(level(p.level)?.name||'')}</span></label>`).join('')||'<div class="empty">Aucun joueur correspondant.</div>';updateAttendanceCount()}
-function updateAttendanceCount(){els.attendanceCount.textContent=`(${state.players.filter(p=>!absentIds.has(p.id)).length}/${state.players.length})`}
+function visibleAttendance(){return filterPlayers($('#attendanceSearch')?.value||'',validLv(attLv),validCat(attCat))}
+function renderAttendance(){attLv=validLv(attLv);attCat=validCat(attCat);renderCatChips($('#attendanceCats'),attCat);renderChips($('#attendanceLevels'),attLv);els.attendance.innerHTML=visibleAttendance().map(p=>`<label class="check"><input type="checkbox" data-id="${p.id}" ${absentIds.has(p.id)?'':'checked'}><span class="level-dot" style="background:${level(p.level)?.color||LEVEL_COLORS[0]}"></span><b>${esc(p.name)}</b>${p.category?`<span class="cat-tag">${esc(p.category)}</span>`:''}<span class="muted">${esc(level(p.level)?.name||'')}</span></label>`).join('')||'<div class="empty">Aucun joueur correspondant.</div>';updateAttendanceCount()}
+function updateAttendanceCount(){els.attendanceCount.textContent=attendanceLabel()}
 function fillGroupCount(){const old=Number(els.groupCount.value)||4;els.groupCount.innerHTML='';for(let i=2;i<=Math.min(10,Math.max(2,state.players.length));i++)els.groupCount.insertAdjacentHTML('beforeend',`<option value="${i}">${i} groupes</option>`);els.groupCount.value=String(Math.min(old,Math.min(10,state.players.length)))}
 function renderCreate(){fillGroupCount();renderAttendance()}
 function autoWeightLevels(){
@@ -216,7 +230,7 @@ function renderSettings(){
  if(els.postesEnabled){els.postesEnabled.checked=!!state.postes.enabled;els.postesOptions.hidden=!state.postes.enabled;els.postesDefender.checked=!!state.postes.defender;els.postesAttacker.checked=!!state.postes.attacker;els.postesWinger.checked=!!state.postes.winger;}
  els.rulesList.innerHTML=state.rules.length?state.rules.map((r,i)=>{const a=state.players.find(p=>p.id===Number(r[0])),b=state.players.find(p=>p.id===Number(r[1]));return a&&b?`<div class="rule">🚫 <b>${esc(a.name)}</b> + <b>${esc(b.name)}</b><button type="button" data-delete-rule="${i}">Supprimer</button></div>`:''}).join(''):'<div class="empty">Aucune règle de séparation.</div>';
 }
-function selectedPlayers(){return state.players.filter(p=>!absentIds.has(p.id))}
+function selectedPlayers(){const c=validCat(attCat);return state.players.filter(p=>!absentIds.has(p.id)&&inCat(p,c))}
 function violates(group,p){if(!applyRestrictions)return false;return group.some(x=>state.rules.some(r=>(Number(r[0])===x.id&&Number(r[1])===p.id)||(Number(r[1])===x.id&&Number(r[0])===p.id)))}
 function scoreGroup(g){return g.reduce((s,p)=>s+(Number(level(p.level)?.weight)||0),0)}
 function groupKeyPair(a,b){return a<b?`${a}-${b}`:`${b}-${a}`}
@@ -628,9 +642,9 @@ function saveCurrent(){
  historyEditingId=null; save();renderHistory();alert('Répartition enregistrée.');showPage('history');
 }
 function renderHistory(){els.historyList.innerHTML=state.history.length?state.history.map(h=>`<div class="history"><b>${esc(h.name)}</b><div class="small muted">${new Date(h.created).toLocaleString('fr-FR')} • ${h.groups.length} groupes • ${h.type==='level'?'Niveau':h.type==='balanced'?'Homogènes':'Manuelle'}</div><div class="history-actions"><button type="button" data-view-history="${h.id}">Voir</button><button type="button" data-edit-history="${h.id}">✏️ Reprendre</button><button type="button" data-delete-history="${h.id}">Supprimer</button></div></div>`).join(''):'<div class="empty">Aucune répartition enregistrée.</div>'}
-function viewHistory(id,clean){const h=state.history.find(x=>x.id===Number(id));if(!h)return;historyEditingId=h.id;const byId=new Map(state.players.map(p=>[p.id,p]));currentGroups=h.groups.map(g=>g.map(x=>({...byId.get(x.id)||x,locked:!!x.locked})));currentPool=currentGroups.flat().map(p=>byId.get(p.id)||p);els.distType.value=h.type;els.groupCount.value=String(h.groups.length);els.distName.value=h.name;showPage('create');renderCreate();setTimeout(()=>{currentGroups=h.groups.map(g=>g.map(x=>({...byId.get(x.id)||x,locked:!!x.locked})));currentPool=currentGroups.flat();const ids=new Set(currentPool.map(p=>p.id));$$('#attendance input[type=checkbox]').forEach(c=>c.checked=ids.has(Number(c.dataset.id)));absentIds=new Set(state.players.filter(p=>!ids.has(p.id)).map(p=>p.id));manualPool=[...currentPool];updateAttendanceCount();clean?renderCleanResult():renderResult();},0)}
-function addPlayer(){editingId=null;els.dialogTitle.textContent='Ajouter un joueur';$('#btnDeletePlayer').hidden=true;els.playerName.value='';els.playerGoalkeeper.checked=false;els.playerDefender.checked=false;els.playerAttacker.checked=false;els.playerWinger.checked=false;renderLevelSelect(els.playerLevel,state.levels[0]?.id);els.playerPostesBox.hidden=!state.postes.enabled;els.dialog.showModal();setTimeout(()=>els.playerName.focus(),50)}
-function editPlayer(id){const p=state.players.find(x=>x.id===Number(id));if(!p)return;editingId=p.id;els.dialogTitle.textContent='Modifier le joueur';$('#btnDeletePlayer').hidden=false;els.playerName.value=p.name;els.playerGoalkeeper.checked=!!p.goalkeeper;els.playerDefender.checked=!!p.defender;els.playerAttacker.checked=!!p.attacker;els.playerWinger.checked=!!p.winger;renderLevelSelect(els.playerLevel,p.level);els.playerPostesBox.hidden=!state.postes.enabled;els.dialog.showModal()}
+function viewHistory(id,clean){const h=state.history.find(x=>x.id===Number(id));if(!h)return;historyEditingId=h.id;const byId=new Map(state.players.map(p=>[p.id,p]));currentGroups=h.groups.map(g=>g.map(x=>({...byId.get(x.id)||x,locked:!!x.locked})));currentPool=currentGroups.flat().map(p=>byId.get(p.id)||p);els.distType.value=h.type;els.groupCount.value=String(h.groups.length);els.distName.value=h.name;showPage('create');renderCreate();setTimeout(()=>{currentGroups=h.groups.map(g=>g.map(x=>({...byId.get(x.id)||x,locked:!!x.locked})));currentPool=currentGroups.flat();const ids=new Set(currentPool.map(p=>p.id));$$('#attendance input[type=checkbox]').forEach(c=>c.checked=ids.has(Number(c.dataset.id)));absentIds=new Set(state.players.filter(p=>!ids.has(p.id)).map(p=>p.id));manualPool=[...currentPool];attCat=null;renderAttendance();clean?renderCleanResult():renderResult();},0)}
+function addPlayer(){editingId=null;els.dialogTitle.textContent='Ajouter un joueur';$('#btnDeletePlayer').hidden=true;els.playerName.value='';$('#playerCategory').value='';fillCategoryOptions();els.playerGoalkeeper.checked=false;els.playerDefender.checked=false;els.playerAttacker.checked=false;els.playerWinger.checked=false;renderLevelSelect(els.playerLevel,state.levels[0]?.id);els.playerPostesBox.hidden=!state.postes.enabled;els.dialog.showModal();setTimeout(()=>els.playerName.focus(),50)}
+function editPlayer(id){const p=state.players.find(x=>x.id===Number(id));if(!p)return;editingId=p.id;els.dialogTitle.textContent='Modifier le joueur';$('#btnDeletePlayer').hidden=false;els.playerName.value=p.name;$('#playerCategory').value=p.category||'';fillCategoryOptions();els.playerGoalkeeper.checked=!!p.goalkeeper;els.playerDefender.checked=!!p.defender;els.playerAttacker.checked=!!p.attacker;els.playerWinger.checked=!!p.winger;renderLevelSelect(els.playerLevel,p.level);els.playerPostesBox.hidden=!state.postes.enabled;els.dialog.showModal()}
 function bind(){
  els.nav.forEach(b=>b.addEventListener('click',()=>{if(b.dataset.page==='home'){showPage('home')}else if(state){showPage(b.dataset.page)}}));
  if(els.btnHome)els.btnHome.addEventListener('click',()=>showPage('home'));
@@ -638,7 +652,7 @@ function bind(){
  if(els.folderList)els.folderList.addEventListener('click',e=>{const d=e.target.closest('[data-delete-folder]');if(d){e.stopPropagation();deleteFolder(d.dataset.deleteFolder);return}const c=e.target.closest('[data-open-folder]');if(c)openFolder(c.dataset.openFolder)});
  els.applyRestrictions?.addEventListener('change',e=>{applyRestrictions=e.target.checked;});
  els.btnAddPlayer.addEventListener('click',addPlayer);els.postesEnabled?.addEventListener('change',()=>{state.postes.enabled=els.postesEnabled.checked;save();renderSettings();});els.postesDefender?.addEventListener('change',()=>{state.postes.defender=els.postesDefender.checked;save();});els.postesAttacker?.addEventListener('change',()=>{state.postes.attacker=els.postesAttacker.checked;save();});els.postesWinger?.addEventListener('change',()=>{state.postes.winger=els.postesWinger.checked;save();});els.btnImportPlayers?.addEventListener('click',()=>els.playerImportFile?.click());els.playerImportFile?.addEventListener('change',e=>{const f=e.target.files?.[0];if(f)importPlayersFile(f);e.target.value=''});els.btnExportPlayers?.addEventListener('click',exportPlayersCSV);els.btnCancelDialog.addEventListener('click',()=>els.dialog.close());
- els.form.addEventListener('submit',e=>{e.preventDefault();const name=els.playerName.value.trim();if(!name)return;if(editingId!=null){const p=state.players.find(x=>x.id===editingId);p.name=name;p.level=Number(els.playerLevel.value);p.goalkeeper=els.playerGoalkeeper.checked;p.defender=els.playerDefender.checked;p.attacker=els.playerAttacker.checked;p.winger=els.playerWinger.checked}else state.players.push({id:Date.now(),name,level:Number(els.playerLevel.value),goalkeeper:els.playerGoalkeeper.checked,defender:els.playerDefender.checked,attacker:els.playerAttacker.checked,winger:els.playerWinger.checked});save();renderPlayers();renderCreate();renderSettings();els.dialog.close()});
+ els.form.addEventListener('submit',e=>{e.preventDefault();const name=els.playerName.value.trim();if(!name)return;if(editingId!=null){const p=state.players.find(x=>x.id===editingId);p.name=name;p.category=normCat($('#playerCategory').value);p.level=Number(els.playerLevel.value);p.goalkeeper=els.playerGoalkeeper.checked;p.defender=els.playerDefender.checked;p.attacker=els.playerAttacker.checked;p.winger=els.playerWinger.checked}else state.players.push({id:Date.now(),name,category:normCat($('#playerCategory').value),level:Number(els.playerLevel.value),goalkeeper:els.playerGoalkeeper.checked,defender:els.playerDefender.checked,attacker:els.playerAttacker.checked,winger:els.playerWinger.checked});save();renderPlayers();renderCreate();renderSettings();els.dialog.close()});
  els.playerList.addEventListener('click',e=>{const b=e.target.closest('[data-edit]');if(b)editPlayer(b.dataset.edit)}); els.playerSearch?.addEventListener('input',renderPlayers);
  els.attendance.addEventListener('change',e=>{const c=e.target.closest('input[data-id]');if(c){const id=Number(c.dataset.id);c.checked?absentIds.delete(id):absentIds.add(id)}updateAttendanceCount()});els.btnAll.addEventListener('click',()=>{visibleAttendance().forEach(p=>absentIds.delete(p.id));renderAttendance()});els.btnNone.addEventListener('click',()=>{visibleAttendance().forEach(p=>absentIds.add(p.id));renderAttendance()});els.btnGenerate.addEventListener('click',()=>{historyEditingId=null;generate()});
  els.btnAddLevel.addEventListener('click',()=>{const name=els.newLevelName.value.trim();if(!name){alert('Indique un nom de niveau.');return}const id=Date.now(); const used=new Set(state.levels.map(l=>l.color)); const color=LEVEL_COLORS.find(c=>!used.has(c)); if(!color){alert('La palette des niveaux est limitée à 10 couleurs. Supprime ou réutilise un niveau avant d’en ajouter un autre.');return;} state.levels.push({id,name,emoji:els.newLevelEmoji.value.trim()||'⚪',color,weight:1});autoWeightLevels();save();els.newLevelName.value='';els.newLevelEmoji.value='';renderSettings();renderPlayers();renderCreate()});
@@ -680,7 +694,7 @@ function applyPaste(text){
   let html='';
   if(r.matched.size){
     state.players.forEach(p=>r.matched.has(p.id)?absentIds.delete(p.id):absentIds.add(p.id));
-    attLv=null;const as=$('#attendanceSearch');if(as)as.value='';renderAttendance();
+    attLv=null;attCat=null;const as=$('#attendanceSearch');if(as)as.value='';renderAttendance();
     html+=`✅ <b>${r.matched.size} joueur${r.matched.size>1?'s':''} sélectionné${r.matched.size>1?'s':''}</b> sur ${state.players.length}.`;
   }else html+='⚠️ <b>Aucun joueur reconnu</b> : la sélection n’a pas changé.';
   if(r.unknown.length)html+=`<br>❓ Non reconnus : ${r.unknown.map(esc).join(', ')}`;
@@ -689,6 +703,7 @@ function applyPaste(text){
   box.innerHTML=html+' <button type="button" data-close>OK</button>';box.hidden=false;
 }
 function bindV24(){
+ $('#attendanceCats')?.addEventListener('click',e=>{const b=e.target.closest('[data-cat]');if(!b)return;attCat=b.dataset.cat===''?null:b.dataset.cat;renderAttendance()});
  const pd=$('#pasteDialog');
  $('#btnPasteList')?.addEventListener('click',()=>{$('#pasteText').value='';pd.showModal()});
  $('#btnPasteCancel')?.addEventListener('click',()=>pd.close());

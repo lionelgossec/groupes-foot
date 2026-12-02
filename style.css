@@ -84,3 +84,5 @@ main{max-width:1250px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}.chip{padding:7px 12px;min-height:38px;border-radius:999px;border:1px solid #cbd5e1;background:#fff;font-size:.85rem;cursor:pointer}.chip b{opacity:.65;font-weight:600;margin-left:2px}.chip.active{background:#166534;color:#fff;border-color:#166534}.chip i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
 
 #pasteText{width:100%;min-height:180px;box-sizing:border-box;font:inherit;padding:10px;border-radius:10px;border:1px solid #cbd5e1}#pasteDialog{max-width:min(520px,94vw)}#pasteReport{margin:8px 0}#pasteReport button{margin-left:6px}
+
+.cat-tag{background:#e0f2fe;color:#075985;border-radius:6px;padding:1px 7px;font-size:.75rem;font-weight:700;margin-left:6px}.chips.cats .chip.active{background:#075985;border-color:#075985}

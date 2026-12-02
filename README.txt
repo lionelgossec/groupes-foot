@@ -1,4 +1,17 @@
-GROUPES FOOT V26
+GROUPES FOOT V28
+
+V28 :
+- correctif mise à jour de l'appli installée (mobile) : le service worker passe en « réseau d'abord » (cache seulement hors ligne ou réseau lent), l'installation ne réutilise plus le cache HTTP, la recherche de mise à jour se fait à chaque retour dans l'appli, et un bandeau « Nouvelle version disponible » propose de recharger ;
+- la version est affichée en bas de page.
+Première mise à jour d'une appli installée en V27 ou avant : l'ouvrir en ligne, la fermer complètement puis la rouvrir (deux fois si besoin).
+
+V27 (précédent) :
+
+V27 :
+- catégorie par joueur (U8, U9… texte libre, suggestions U6 à U13 + celles déjà saisies), colonne « Catégorie » dans l'import/export CSV ;
+- page Créer : pastilles de catégorie dans « Présents ». Choisir une catégorie limite aussi la génération à cette catégorie (les autres joueurs sont ignorés, même cochés) ; « Toutes » lève la limite.
+
+V26 (précédent) :
 
 V26 :
 - bouton « Coller » dans Présents : colle une liste de noms (WhatsApp, notes…) et les joueurs reconnus sont sélectionnés (les autres sont décochés). Numéros, puces, émojis et parenthèses ignorés ; accents/casse indifférents ; un début de prénom suffit s'il est unique. Les noms non reconnus ou ambigus sont signalés.
