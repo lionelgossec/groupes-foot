@@ -1,4 +1,15 @@
-GROUPES FOOT V28
+GROUPES FOOT V29
+
+V29 :
+- synchroniser deux appareils sans serveur (page « Mes groupes ») : « 📲 Envoyer » sur un appareil (WhatsApp, AirDrop, mail, Drive…), puis « 🔄 Fusionner un fichier » sur l'autre ;
+- la fusion n'écrase rien : joueur par joueur, règle par règle, répartition par répartition, la modification la plus récente gagne ; les ajouts des deux côtés sont gardés ; une suppression n'est pas annulée par un ancien fichier ; un groupe supprimé sur l'appareil n'est pas recréé ;
+- un rapport indique, par groupe, les ajouts, mises à jour et suppressions ;
+- première fusion après passage en V29 : pour un élément modifié des deux côtés avant la V29, c'est la version du fichier qui gagne (les dates de modification n'existaient pas encore) ;
+- les anciennes sauvegardes JSON peuvent aussi être fusionnées ; « Restaurer » remplace toujours tout, comme avant ;
+- identifiants de joueurs et de répartitions moins susceptibles de se répéter d'un appareil à l'autre ;
+- partage multi-coachs préparé dans sync.js mais désactivé (rien n'est envoyé en ligne).
+
+V28 (précédent) :
 
 V28 :
 - correctif mise à jour de l'appli installée (mobile) : le service worker passe en « réseau d'abord » (cache seulement hors ligne ou réseau lent), l'installation ne réutilise plus le cache HTTP, la recherche de mise à jour se fait à chaque retour dans l'appli, et un bandeau « Nouvelle version disponible » propose de recharger ;

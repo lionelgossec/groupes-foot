@@ -35,7 +35,7 @@ function normalizeFolderData(data){
 function loadRoot(){
   let raw=null; try{raw=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}
   if(raw&&Array.isArray(raw.folders)){
-    root=raw; root.folders=root.folders.map(f=>({id:f.id,name:f.name||'Groupe',data:normalizeFolderData(f.data)}));
+    root=raw; root.folders=root.folders.map(f=>({id:f.id,name:f.name||'Groupe',data:normalizeFolderData(f.data),...(f.remote?{remote:f.remote}:{})}));
   }else{
     const legacy=normalizeFolderData(raw&&Array.isArray(raw.players)?raw:freshState());
     root={folders:[{id:Date.now(),name:'U9',data:legacy}],currentFolderId:null};
@@ -46,7 +46,8 @@ function loadRoot(){
   localStorage.setItem(KEY,JSON.stringify(root));
 }
 let storageWarned=false;
-function saveRoot(){root.currentFolderId=currentFolderId;try{localStorage.setItem(KEY,JSON.stringify(root))}catch(e){if(!storageWarned){storageWarned=true;alert('Impossible d’enregistrer : stockage plein ou indisponible. Exporte une sauvegarde (page « Mes groupes »).')}}}
+function persistRoot(){try{localStorage.setItem(KEY,JSON.stringify(root))}catch(e){}}
+function saveRoot(){root.currentFolderId=currentFolderId;try{localStorage.setItem(KEY,JSON.stringify(root));window.GFSync?.changed()}catch(e){if(!storageWarned){storageWarned=true;alert('Impossible d’enregistrer : stockage plein ou indisponible. Exporte une sauvegarde (page « Mes groupes »).')}}}
 function save(){if(!currentFolderId)return;const f=root.folders.find(x=>x.id===currentFolderId);if(f)f.data=state;saveRoot()}
 loadRoot();
 let editingId=null, currentGroups=null, manualPool=[], currentPool=[], applyRestrictions=true, historyEditingId=null, manualSort='name', absentIds=new Set();
@@ -64,16 +65,17 @@ function renderHome(){
   els.folderList.innerHTML=root.folders.map(f=>{
     const d=normalizeFolderData(f.data);
     return `<div class="folder-card" data-open-folder="${f.id}">
-      <div class="folder-head"><h2>⚽ ${esc(f.name)}</h2><button type="button" class="danger small-btn" data-delete-folder="${f.id}" title="Supprimer ce groupe">🗑️</button></div>
+      <div class="folder-head"><h2>⚽ ${esc(f.name)}</h2><div class="folder-btns">${window.GFSync?GFSync.folderBadge(f):''}<button type="button" class="danger small-btn" data-delete-folder="${f.id}" title="Supprimer ce groupe">🗑️</button></div></div>
       <div class="muted">${d.players.length} joueur${d.players.length>1?'s':''} • ${d.history.length} répartition${d.history.length>1?'s':''}</div>
       <div class="folder-open">Ouvrir →</div>
     </div>`;
   }).join('')||'<div class="folder-empty">Aucun groupe. Clique sur ＋ Nouveau groupe pour commencer.</div>';
 }
-function deleteFolder(id){
+async function deleteFolder(id){
   const f=root.folders.find(x=>x.id===Number(id)); if(!f)return;
-  if(!confirm(`Supprimer le groupe « ${f.name} » ?\n\nSes joueurs, paramètres et historiques seront supprimés de cet appareil.`))return;
-  root.folders=root.folders.filter(x=>x.id!==f.id);
+  if(f.remote){if(!window.GFSync||!(await GFSync.beforeDelete(f)))return;}
+  else if(!confirm(`Supprimer le groupe « ${f.name} » ?\n\nSes joueurs, paramètres et historiques seront supprimés de cet appareil.`))return;
+  root.folders=root.folders.filter(x=>x.id!==f.id);window.GFSync?.onDeleted(f.id);
   if(currentFolderId===f.id){currentFolderId=null;state=null;root.currentFolderId=null;}
   if(!root.folders.length){const id2=Date.now();root.folders.push({id:id2,name:'U9',data:freshState()});}
   saveRoot(); renderHome();
@@ -165,7 +167,7 @@ function importPlayersText(text){
     const key=r.name.toLocaleLowerCase('fr-FR');
     let p=byName.get(key);
     if(p){updated++;}else{
-      p={id:Date.now()+Math.floor(Math.random()*1000000),name:r.name,level:state.levels[0]?.id||1,goalkeeper:false,defender:false,attacker:false,winger:false};
+      p={id:Date.now()*1000+Math.floor(Math.random()*1000000)%1000+added,name:r.name,level:state.levels[0]?.id||1,goalkeeper:false,defender:false,attacker:false,winger:false};
       state.players.push(p);byName.set(key,p);added++;
     }
     if(r.levelName){
@@ -638,7 +640,7 @@ function saveCurrent(){
  const entry={name,type:els.distType.value,groups:currentGroups.map(g=>g.map(p=>({...p})))};
  const old=historyEditingId!=null?state.history.find(h=>h.id===historyEditingId):null;
  if(old&&confirm(`Mettre à jour « ${old.name} » ?\n\nOK = remplacer l’original\nAnnuler = enregistrer une copie`))Object.assign(old,entry,{updated:new Date().toISOString()});
- else state.history.unshift({id:Date.now(),created:new Date().toISOString(),...entry});
+ else state.history.unshift({id:Date.now()*1000+Math.floor(Math.random()*1000),created:new Date().toISOString(),...entry});
  historyEditingId=null; save();renderHistory();alert('Répartition enregistrée.');showPage('history');
 }
 function renderHistory(){els.historyList.innerHTML=state.history.length?state.history.map(h=>`<div class="history"><b>${esc(h.name)}</b><div class="small muted">${new Date(h.created).toLocaleString('fr-FR')} • ${h.groups.length} groupes • ${h.type==='level'?'Niveau':h.type==='balanced'?'Homogènes':'Manuelle'}</div><div class="history-actions"><button type="button" data-view-history="${h.id}">Voir</button><button type="button" data-edit-history="${h.id}">✏️ Reprendre</button><button type="button" data-delete-history="${h.id}">Supprimer</button></div></div>`).join(''):'<div class="empty">Aucune répartition enregistrée.</div>'}
@@ -649,10 +651,10 @@ function bind(){
  els.nav.forEach(b=>b.addEventListener('click',()=>{if(b.dataset.page==='home'){showPage('home')}else if(state){showPage(b.dataset.page)}}));
  if(els.btnHome)els.btnHome.addEventListener('click',()=>showPage('home'));
  if(els.btnAddFolder)els.btnAddFolder.addEventListener('click',addFolder);
- if(els.folderList)els.folderList.addEventListener('click',e=>{const d=e.target.closest('[data-delete-folder]');if(d){e.stopPropagation();deleteFolder(d.dataset.deleteFolder);return}const c=e.target.closest('[data-open-folder]');if(c)openFolder(c.dataset.openFolder)});
+ if(els.folderList)els.folderList.addEventListener('click',e=>{if(window.GFSync?.folderClick(e))return;const d=e.target.closest('[data-delete-folder]');if(d){e.stopPropagation();deleteFolder(d.dataset.deleteFolder);return}const c=e.target.closest('[data-open-folder]');if(c)openFolder(c.dataset.openFolder)});
  els.applyRestrictions?.addEventListener('change',e=>{applyRestrictions=e.target.checked;});
  els.btnAddPlayer.addEventListener('click',addPlayer);els.postesEnabled?.addEventListener('change',()=>{state.postes.enabled=els.postesEnabled.checked;save();renderSettings();});els.postesDefender?.addEventListener('change',()=>{state.postes.defender=els.postesDefender.checked;save();});els.postesAttacker?.addEventListener('change',()=>{state.postes.attacker=els.postesAttacker.checked;save();});els.postesWinger?.addEventListener('change',()=>{state.postes.winger=els.postesWinger.checked;save();});els.btnImportPlayers?.addEventListener('click',()=>els.playerImportFile?.click());els.playerImportFile?.addEventListener('change',e=>{const f=e.target.files?.[0];if(f)importPlayersFile(f);e.target.value=''});els.btnExportPlayers?.addEventListener('click',exportPlayersCSV);els.btnCancelDialog.addEventListener('click',()=>els.dialog.close());
- els.form.addEventListener('submit',e=>{e.preventDefault();const name=els.playerName.value.trim();if(!name)return;if(editingId!=null){const p=state.players.find(x=>x.id===editingId);p.name=name;p.category=normCat($('#playerCategory').value);p.level=Number(els.playerLevel.value);p.goalkeeper=els.playerGoalkeeper.checked;p.defender=els.playerDefender.checked;p.attacker=els.playerAttacker.checked;p.winger=els.playerWinger.checked}else state.players.push({id:Date.now(),name,category:normCat($('#playerCategory').value),level:Number(els.playerLevel.value),goalkeeper:els.playerGoalkeeper.checked,defender:els.playerDefender.checked,attacker:els.playerAttacker.checked,winger:els.playerWinger.checked});save();renderPlayers();renderCreate();renderSettings();els.dialog.close()});
+ els.form.addEventListener('submit',e=>{e.preventDefault();const name=els.playerName.value.trim();if(!name)return;if(editingId!=null){const p=state.players.find(x=>x.id===editingId);if(!p){els.dialog.close();alert('Ce joueur a été supprimé par un autre coach.');renderPlayers();return}p.name=name;p.category=normCat($('#playerCategory').value);p.level=Number(els.playerLevel.value);p.goalkeeper=els.playerGoalkeeper.checked;p.defender=els.playerDefender.checked;p.attacker=els.playerAttacker.checked;p.winger=els.playerWinger.checked}else state.players.push({id:Date.now()*1000+Math.floor(Math.random()*1000),name,category:normCat($('#playerCategory').value),level:Number(els.playerLevel.value),goalkeeper:els.playerGoalkeeper.checked,defender:els.playerDefender.checked,attacker:els.playerAttacker.checked,winger:els.playerWinger.checked});save();renderPlayers();renderCreate();renderSettings();els.dialog.close()});
  els.playerList.addEventListener('click',e=>{const b=e.target.closest('[data-edit]');if(b)editPlayer(b.dataset.edit)}); els.playerSearch?.addEventListener('input',renderPlayers);
  els.attendance.addEventListener('change',e=>{const c=e.target.closest('input[data-id]');if(c){const id=Number(c.dataset.id);c.checked?absentIds.delete(id):absentIds.add(id)}updateAttendanceCount()});els.btnAll.addEventListener('click',()=>{visibleAttendance().forEach(p=>absentIds.delete(p.id));renderAttendance()});els.btnNone.addEventListener('click',()=>{visibleAttendance().forEach(p=>absentIds.add(p.id));renderAttendance()});els.btnGenerate.addEventListener('click',()=>{historyEditingId=null;generate()});
  els.btnAddLevel.addEventListener('click',()=>{const name=els.newLevelName.value.trim();if(!name){alert('Indique un nom de niveau.');return}const id=Date.now(); const used=new Set(state.levels.map(l=>l.color)); const color=LEVEL_COLORS.find(c=>!used.has(c)); if(!color){alert('La palette des niveaux est limitée à 10 couleurs. Supprime ou réutilise un niveau avant d’en ajouter un autre.');return;} state.levels.push({id,name,emoji:els.newLevelEmoji.value.trim()||'⚪',color,weight:1});autoWeightLevels();save();els.newLevelName.value='';els.newLevelEmoji.value='';renderSettings();renderPlayers();renderCreate()});
@@ -728,6 +730,16 @@ function bindV24(){
    a.download=`groupes-foot-sauvegarde-${new Date().toISOString().slice(0,10)}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
  });
  $('#btnRestore')?.addEventListener('click',()=>$('#backupFile').click());
+ $('#btnSendDevice')?.addEventListener('click',()=>window.GFSync?.sendFile());
+ $('#btnMergeFile')?.addEventListener('click',()=>$('#mergeFile').click());
+ $('#mergeFile')?.addEventListener('change',e=>{
+   const f=e.target.files?.[0];e.target.value='';if(!f)return;
+   const r=new FileReader();
+   r.onload=()=>{let lines;try{lines=window.GFSync.mergeFile(JSON.parse(r.result))}catch(err){alert('Fichier invalide : choisis un fichier exporté par Groupes Foot.');return}
+     if(currentFolderId&&!root.folders.some(x=>x.id===currentFolderId)){currentFolderId=null;state=null}
+     renderHome();alert('Fusion terminée :\n\n'+(lines.join('\n')||'rien à fusionner'))};
+   r.onerror=()=>alert('Impossible de lire ce fichier.');r.readAsText(f,'UTF-8');
+ });
  $('#backupFile')?.addEventListener('change',e=>{
    const f=e.target.files?.[0];e.target.value='';if(!f)return;
    const r=new FileReader();
@@ -736,14 +748,32 @@ function bindV24(){
        const obj=JSON.parse(r.result),folders=obj?.root?.folders;
        if(obj?.app!=='groupes-foot'||!Array.isArray(folders)||!folders.length)throw new Error('format');
        if(!confirm(`Restaurer ${folders.length} groupe${folders.length>1?'s':''} ? Les données actuelles de cet appareil seront remplacées.`))return;
-       root={folders:folders.map(x=>({id:Number(x.id)||Date.now(),name:x.name||'Groupe',data:normalizeFolderData(x.data)})),currentFolderId:null};
-       currentFolderId=null;state=null;currentGroups=null;saveRoot();renderHome();showPage('home');alert('Sauvegarde restaurée.');
+       root={folders:folders.map(x=>({id:Number(x.id)||Date.now(),name:x.name||'Groupe',data:normalizeFolderData(x.data),...(x.remote?{remote:x.remote}:{})})),currentFolderId:null};
+       currentFolderId=null;state=null;currentGroups=null;persistRoot();window.GFSync?.onRestore();renderHome();showPage('home');alert('Sauvegarde restaurée.');
      }catch(err){alert('Fichier de sauvegarde invalide.')}
    };
    r.onerror=()=>alert('Impossible de lire ce fichier.');r.readAsText(f,'UTF-8');
  });
  try{navigator.storage?.persist?.()}catch(_){}
 }
-function init(){bind();bindV24();if(currentFolderId&&state){renderPlayers();renderCreate();renderSettings();renderHistory();showPage('players')}else{showPage('home')}}
+function applyCurrentFromRoot(fid){
+  if(fid!==currentFolderId)return;
+  const f=root.folders.find(x=>x.id===fid); if(!f){currentFolderId=null;state=null;showPage('home');return}
+  state=f.data;
+  const busy=[...document.querySelectorAll('dialog')].some(d=>d.open);
+  if(busy){pendingRefresh=true;return}
+  const active=document.querySelector('.page.active')?.id;
+  renderPlayers();renderSettings();renderHistory();if(active!=='page-create')renderCreate();else renderAttendance();
+}
+let pendingRefresh=false;
+document.addEventListener('close',()=>{if(pendingRefresh&&state){pendingRefresh=false;applyCurrentFromRoot(currentFolderId)}},true);
+window.GFApp={
+  get root(){return root}, get currentFolderId(){return currentFolderId},
+  normalize:normalizeFolderData, persist:persistRoot,
+  replaced(fid){applyCurrentFromRoot(fid);window.GFApp.renderHomeIfVisible()},
+  renderHomeIfVisible(){if(document.getElementById('page-home')?.classList.contains('active'))renderHome()},
+  addFolder(name,data,remote,forcedId){const id=forcedId||Date.now()*1000+Math.floor(Math.random()*1000);root.folders.push({id,name,data,...(remote?{remote}:{})});persistRoot();return id}
+};
+function init(){bind();bindV24();window.GFSync?.init();if(currentFolderId&&state){renderPlayers();renderCreate();renderSettings();renderHistory();showPage('players')}else{showPage('home')}}
 init();
 })();

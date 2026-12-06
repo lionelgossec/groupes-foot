@@ -1,5 +1,5 @@
-const CACHE='groupes-foot-v28';
-const ASSETS=["./","./index.html","./app.js","./style.css","./manifest.webmanifest","./icon-192.png","./icon-512.png","./icon-192-maskable.png","./icon-512-maskable.png","./icon.svg"];
+const CACHE='groupes-foot-v29';
+const ASSETS=["./","./index.html","./app.js","./sync.js","./style.css","./manifest.webmanifest","./icon-192.png","./icon-512.png","./icon-192-maskable.png","./icon-512-maskable.png","./icon.svg"];
 // Installation : on force le rechargement réseau (jamais le cache HTTP du navigateur) pour ne pas figer d'anciens fichiers.
 self.addEventListener('install',e=>e.waitUntil(
   caches.open(CACHE)
