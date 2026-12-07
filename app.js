@@ -85,7 +85,7 @@ function openFolder(id){
   const f=root.folders.find(x=>x.id===Number(id)); if(!f)return;
   currentFolderId=f.id; state=normalizeFolderData(f.data); root.currentFolderId=currentFolderId; saveRoot();
   currentGroups=null; manualPool=[]; currentPool=[]; manualSelectedIds.clear(); historyEditingId=null; absentIds.clear(); playerLv=null; attLv=null; attCat=null; {const pr=$('#pasteReport');if(pr)pr.hidden=true;} if(els.playerSearch)els.playerSearch.value=''; {const as=$('#attendanceSearch');if(as)as.value='';}
-  restoreDraft(); showPage('players'); renderPlayers(); renderCreate(); renderSettings(); renderHistory(); if(currentGroups)renderResult();
+  els.result.innerHTML=''; restoreDraft(); showPage('players'); renderPlayers(); renderCreate(); renderSettings(); renderHistory(); if(currentGroups)renderResult();
 }
 function addFolder(){
   const name=prompt('Nom du groupe (ex. U9, U7...)','U9'); if(name===null)return; const clean=name.trim(); if(!clean){alert('Indique un nom.');return}
@@ -216,7 +216,7 @@ function validLv(v){return v!=null&&state.levels.some(l=>l.id===v)?v:null}
 function filterPlayers(q,lv,cat){return state.players.filter(p=>(lv==null||Number(p.level)===lv)&&inCat(p,cat)&&nameMatches(p.name,q)).sort((a,b)=>a.name.localeCompare(b.name,'fr',{sensitivity:'base'}))}
 function renderChips(el,cur){if(!el)return;el.innerHTML=`<button type="button" class="chip ${cur==null?'active':''}" data-lv="">Tous <b>${state.players.length}</b></button>`+state.levels.map(l=>`<button type="button" class="chip ${cur===l.id?'active':''}" data-lv="${l.id}"><i style="background:${l.color}"></i>${esc(l.name)} <b>${state.players.filter(p=>Number(p.level)===l.id).length}</b></button>`).join('')}
 function visibleAttendance(){return filterPlayers($('#attendanceSearch')?.value||'',validLv(attLv),validCat(attCat))}
-function renderAttendance(){attLv=validLv(attLv);attCat=validCat(attCat);const ce=$('#attendanceCats');renderCatChips(ce,attCat);const cr=$('#catRow');if(cr&&ce)cr.hidden=ce.hidden;renderChips($('#attendanceLevels'),attLv);const showCat=$('#attendanceCats')&&!$('#attendanceCats').hidden&&attCat!=null;els.attendance.innerHTML=visibleAttendance().map(p=>`<label class="check"><input type="checkbox" data-id="${p.id}" ${absentIds.has(p.id)?'':'checked'}><span class="level-dot" style="background:${level(p.level)?.color||LEVEL_COLORS[0]}" title="${esc(level(p.level)?.name||'')}"></span><b>${esc(p.name)}</b>${p.category&&!showCat?`<span class="cat-tag">${esc(p.category)}</span>`:''}<span class="muted lvl-name">${esc(level(p.level)?.name||'')}</span></label>`).join('')||'<div class="empty">Aucun joueur correspondant.</div>';updateAttendanceCount()}
+function renderAttendance(){attLv=validLv(attLv);attCat=validCat(attCat);{const none=!state.players.length;['.bulk','.level-filter','#attendanceSearch'].forEach(q=>{const e=$(q);if(e)e.hidden=none})}const ce=$('#attendanceCats');renderCatChips(ce,attCat);const cr=$('#catRow');if(cr&&ce)cr.hidden=ce.hidden;renderChips($('#attendanceLevels'),attLv);const showCat=$('#attendanceCats')&&!$('#attendanceCats').hidden&&attCat!=null;els.attendance.innerHTML=visibleAttendance().map(p=>`<label class="check"><input type="checkbox" data-id="${p.id}" ${absentIds.has(p.id)?'':'checked'}><span class="level-dot" style="background:${level(p.level)?.color||LEVEL_COLORS[0]}" title="${esc(level(p.level)?.name||'')}"></span><b>${esc(p.name)}</b>${p.category&&!showCat?`<span class="cat-tag">${esc(p.category)}</span>`:''}<span class="muted lvl-name">${esc(level(p.level)?.name||'')}</span></label>`).join('')||(state.players.length?'<div class="empty">Aucun joueur correspondant.</div>':'<div class="empty">Aucun joueur dans ce groupe pour l’instant. <button type="button" class="primary" data-goto-players>＋ Ajouter des joueurs</button></div>');updateAttendanceCount()}
 function updateAttendanceCount(){els.attendanceCount.textContent=attendanceLabel();const c=validCat(attCat),note=$('#catNote');if(note){note.hidden=c==null;note.textContent=c==null?'':`Seuls les joueurs ${c==='__none__'?'sans catégorie':c} cochés seront répartis. Choisis « Toutes » pour répartir tout le monde.`}const lb=$('#btnLastSession');if(lb)lb.hidden=!state.history.length||!!currentGroups&&!attendanceOpen;updateGenerateLabel();saveDraft()}
 function fillGroupCount(){const old=Number(els.groupCount.value)||4;els.groupCount.innerHTML='';for(let i=2;i<=Math.min(10,Math.max(2,state.players.length));i++)els.groupCount.insertAdjacentHTML('beforeend',`<option value="${i}">${i} groupes</option>`);els.groupCount.value=String(Math.min(old,Math.min(10,state.players.length)))}
 function renderCreate(){fillGroupCount();renderSetup();renderAttendance();updateCollapse()}
@@ -617,8 +617,8 @@ saveDraft();
 function generate(){
  const players=selectedPlayers(),n=Number(els.groupCount.value),type=els.distType.value; manualSelectedIds.clear();
  lastRetry=generate;
- if(!players.length){currentGroups=null;els.result.innerHTML='<div class="empty error" role="alert">Coche au moins un joueur présent.</div>';return}
- if(n>players.length){currentGroups=null;els.result.innerHTML=`<div class="empty error" role="alert">Il y a ${players.length} présent${players.length>1?'s':''} pour ${n} groupes : il faut au moins un joueur par groupe. Baisse le nombre de groupes.</div>`;return}
+ if(!players.length){currentGroups=null;updateCollapse();els.result.innerHTML='<div class="empty error" role="alert">Coche au moins un joueur présent.</div>';return}
+ if(n>players.length){currentGroups=null;updateCollapse();els.result.innerHTML=`<div class="empty error" role="alert">Il y a ${players.length} présent${players.length>1?'s':''} pour ${n} groupes : il faut au moins un joueur par groupe. Baisse le nombre de groupes.</div>`;return}
  const before=snapshot();
  currentPool=[...players];
  const canRegenerate=type!=='manual'&&Array.isArray(currentGroups)&&currentGroups.length===n&&currentGroups.flat().some(p=>players.some(x=>x.id===p.id&&p.locked));
@@ -813,6 +813,9 @@ function updateGenerateLabel(){
   const b=els.btnGenerate;if(!b||!state)return;
   const n=selectedPlayers().length,k=Number(els.groupCount.value)||Number(els.groupCount.options[0]?.value)||2,c=validCat(attCat);
   const scope=c==null?'':` (${c==='__none__'?'sans catégorie':c})`;
+  b.disabled=!n;
+  if(!state.players.length){b.textContent='Ajoute d’abord des joueurs';return}
+  if(!n){b.textContent='Coche les présents pour générer';return}
   b.innerHTML=`${currentGroups?'Régénérer':'Générer'} <span class="gen-meta">· ${n} présent${n>1?'s':''}${esc(scope)} · ${k} groupes</span>`;
 }
 function updateCollapse(){
@@ -890,6 +893,7 @@ function bindV30(){
   $('#typeSeg')?.addEventListener('click',e=>{const b=e.target.closest('[data-type]');if(!b)return;els.distType.value=b.dataset.type;renderSetup();saveDraft()});
   const step=d=>{const opts=[...els.groupCount.options].map(o=>Number(o.value));const n=(Number(els.groupCount.value)||2)+d;if(opts.includes(n)){els.groupCount.value=String(n);renderSetup();saveDraft()}};
   $('#btnCountMinus')?.addEventListener('click',()=>step(-1));$('#btnCountPlus')?.addEventListener('click',()=>step(1));
+  els.attendance.addEventListener('click',e=>{if(e.target.closest('[data-goto-players]'))showPage('players')});
   $('#btnEditAttendance')?.addEventListener('click',()=>{attendanceOpen=true;updateCollapse();updateAttendanceCount();$('#attendanceCard').scrollIntoView({behavior:'smooth',block:'start'})});
   $('#btnLastSession')?.addEventListener('click',()=>{const h=state.history[0];if(!h)return;const ids=new Set(h.groups.flat().map(x=>x.id));absentIds=new Set(state.players.filter(p=>!ids.has(p.id)).map(p=>p.id));attCat=null;renderAttendance();toast(`Présents repris de « ${h.name} ».`)});
   $('#draftNote')?.addEventListener('click',e=>{if(e.target.closest('#btnDropDraft')){$('#draftNote').hidden=true;const before=snapshot();clearDraftGroups();offerUndo(before,'Répartition effacée.')}});
