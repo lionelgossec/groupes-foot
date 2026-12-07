@@ -1,4 +1,21 @@
-GROUPES FOOT V29
+GROUPES FOOT V30
+
+V30 : page « Créer » pensée pour le terrain (d'une main, sur téléphone)
+- rien ne se perd : présents, réglages et groupes en cours sont gardés automatiquement (même si le téléphone ferme l'appli) ; un bandeau propose de reprendre ou d'effacer une répartition non enregistrée ;
+- type en 3 boutons (Niveau / Homogènes / Manuelle) avec une phrase d'explication, nombre de groupes avec − et + ;
+- bouton « Générer · 10 présents · 4 groupes » toujours visible en bas de la liste ; après génération, la liste des présents se replie (« Modifier ») et l'écran descend jusqu'aux groupes ;
+- le filtre catégorie dit clairement qu'il limite la génération (et le bouton l'affiche) ; le filtre niveau est rangé dans « Filtrer par niveau » ; « Tout cocher / Tout décocher » ;
+- « Comme la dernière fois » reprend les présents de la dernière répartition enregistrée ;
+- groupes lisibles : noms entiers, plus de petits boutons ; toucher un joueur ouvre une fiche : déplacer vers un groupe (boutons de couleur), verrouiller 🔒, retirer ;
+- « Annuler » après Régénérer, déplacer, retirer, compléter, vider ;
+- Enregistrer : nom demandé à ce moment-là, choix clair « Remplacer l'original / Enregistrer une copie », et on reste sur les groupes ;
+- partage regroupé dans « Partager… » (texte, copie, image, PDF) ;
+- mode manuel : sélectionner des joueurs puis toucher le groupe de destination ; le bouton Enregistrer dit combien il en reste à placer ;
+- règles « jamais ensemble » : une seule case « Séparer les joueurs incompatibles (n règles) » dans le résultat ; si c'est impossible, le message nomme les joueurs et propose « Ignorer les règles cette fois » ou « Ajouter un groupe » ;
+- collage WhatsApp : la ligne d'en-tête (« Présents samedi 👇 ») est ignorée ; pour un prénom ambigu, on touche le bon joueur ;
+- navigation en bas de l'écran sur téléphone, champs en 16 px (plus de zoom sur iPhone), zones tactiles de 44 px, focus clavier visible.
+
+V29 (précédent) :
 
 V29 :
 - synchroniser deux appareils sans serveur (page « Mes groupes ») : « 📲 Envoyer » sur un appareil (WhatsApp, AirDrop, mail, Drive…), puis « 🔄 Fusionner un fichier » sur l'autre ;
