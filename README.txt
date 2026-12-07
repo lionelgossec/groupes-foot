@@ -7,6 +7,7 @@ V30 : page « Créer » pensée pour le terrain (d'une main, sur téléphone)
 - le filtre catégorie dit clairement qu'il limite la génération (et le bouton l'affiche) ; le filtre niveau est rangé dans « Filtrer par niveau » ; « Tout cocher / Tout décocher » ;
 - « Comme la dernière fois » reprend les présents de la dernière répartition enregistrée ;
 - chaque groupe a un bandeau de sa couleur avec un grand numéro, repérable d'un coup d'œil sur le terrain (aussi en « Affichage match ») ;
+- « Générer » distribue les chasubles : chaque groupe arrive dans sa couleur, joueurs un par un (moins d'une demi-seconde, désactivé si le téléphone réduit les animations) ; en groupes homogènes, une phrase indique l'équilibre (niveau moyen de chaque groupe) ;
 - groupes lisibles : noms entiers, plus de petits boutons ; toucher un joueur ouvre une fiche : déplacer vers un groupe (boutons de couleur), verrouiller 🔒, retirer ;
 - « Annuler » après Régénérer, déplacer, retirer, compléter, vider ;
 - Enregistrer : nom demandé à ce moment-là, choix clair « Remplacer l'original / Enregistrer une copie », et on reste sur les groupes ;

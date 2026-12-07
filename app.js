@@ -465,8 +465,15 @@ function generateGroups(players,n,type){
 }
 function levelIndex(id){const i=state.levels.findIndex(l=>l.id===Number(id));return i<0?0:i}
 function sortPlayersForDisplay(g){return [...g].sort((a,b)=>{const wa=Number(level(a.level)?.weight)||0,wb=Number(level(b.level)?.weight)||0;return wb-wa||a.name.localeCompare(b.name,'fr',{sensitivity:'base'})})}
+function balanceLine(){
+  if(els.distType.value!=='balanced'||!currentGroups||currentGroups.length<2)return '';
+  const avg=currentGroups.filter(g=>g.length).map(g=>scoreGroup(g)/g.length);if(avg.length<2)return '';
+  const lo=Math.min(...avg),hi=Math.max(...avg),f=x=>x.toLocaleString('fr-FR',{minimumFractionDigits:1,maximumFractionDigits:1});
+  const gap=hi-lo,word=gap<=.25?'très équilibrés':gap<=.6?'équilibrés':'un peu déséquilibrés';
+  return `<p class="balance-line"><span class="balance-scale" aria-hidden="true">⚖️</span> Groupes ${word} : niveau moyen de ${f(lo)} à ${f(hi)}${gap>.6?' — verrouille ou déplace un joueur, puis régénère.':'.'}</p>`;
+}
 function inkOn(hex){const n=parseInt(hex.slice(1),16),c=[n>>16,(n>>8)&255,n&255].map(v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4});const L=.2126*c[0]+.7152*c[1]+.0722*c[2];return (1.05)/(L+.05)>=4.5?'#fff':'#111827'}
-function groupMarkup(groups,editable){return groups.map((g,i)=>{const gc=GROUP_COLORS[i%GROUP_COLORS.length];return `<div class="group bold-group" style="--group-color:${gc};--group-ink:${inkOn(gc)}"><h3 class="group-band"><span class="group-num" aria-hidden="true">${i+1}</span><span class="group-label">Groupe<span class="sr-only"> ${i+1}</span></span><span class="group-count">${g.length} joueur${g.length>1?'s':''}</span></h3><ul>${sortPlayersForDisplay(g).map(p=>{const l=level(p.level);const icons=`${p.goalkeeper?' <span class="keeper" title="Peut jouer gardien">🧤</span>':''}${state.postes?.enabled?`${p.defender?' <span title="Défenseur">🛡️</span>':''}${p.attacker?' <span title="Attaquant">⚽</span>':''}${p.winger?' <span title="Côté">↔️</span>':''}`:''}${p.locked?' <span class="lock-mark" title="Joueur verrouillé">🔒</span>':''}`;const inner=`<span class="level-dot" style="background:${l?.color||LEVEL_COLORS[0]}" title="${esc(l?.name||'Niveau')}"></span><span class="player-text">${esc(p.name)}</span><span class="player-icons">${icons}</span>`;return `<li class="${p.locked?'locked-player':''}">${editable?`<button type="button" class="player-row" data-player-sheet="${p.id}" aria-label="${esc(p.name)}${p.locked?' (verrouillé)':''} : déplacer, verrouiller ou retirer">${inner}</button>`:`<span class="player-row static">${inner}</span>`}</li>`}).join('')}</ul></div>`}).join('')}
+function groupMarkup(groups,editable){return groups.map((g,i)=>{const gc=GROUP_COLORS[i%GROUP_COLORS.length];return `<div class="group bold-group" style="--group-color:${gc};--group-ink:${inkOn(gc)};--i:${i}"><h3 class="group-band"><span class="group-num" aria-hidden="true">${i+1}</span><span class="group-label">Groupe<span class="sr-only"> ${i+1}</span></span><span class="group-count">${g.length} joueur${g.length>1?'s':''}</span></h3><ul>${sortPlayersForDisplay(g).map((p,j)=>{const l=level(p.level);const icons=`${p.goalkeeper?' <span class="keeper" title="Peut jouer gardien">🧤</span>':''}${state.postes?.enabled?`${p.defender?' <span title="Défenseur">🛡️</span>':''}${p.attacker?' <span title="Attaquant">⚽</span>':''}${p.winger?' <span title="Côté">↔️</span>':''}`:''}${p.locked?' <span class="lock-mark" title="Joueur verrouillé">🔒</span>':''}`;const inner=`<span class="level-dot" style="background:${l?.color||LEVEL_COLORS[0]}" title="${esc(l?.name||'Niveau')}"></span><span class="player-text">${esc(p.name)}</span><span class="player-icons">${icons}</span>`;return `<li class="${p.locked?'locked-player':''}" style="--j:${j}">${editable?`<button type="button" class="player-row" data-player-sheet="${p.id}" aria-label="${esc(p.name)}${p.locked?' (verrouillé)':''} : déplacer, verrouiller ou retirer">${inner}</button>`:`<span class="player-row static">${inner}</span>`}</li>`}).join('')}</ul></div>`}).join('')}
 function playerSymbols(p){return `${p.goalkeeper?' 🧤':''}${state.postes?.enabled?`${p.defender?' 🛡️':''}${p.attacker?' ⚽':''}${p.winger?' ↔️':''}`:''}${p.locked?' 🔒':''}`}
 function exportText(groups){return groups.map((g,i)=>`Groupe ${i+1}\n${sortPlayersForDisplay(g).map(p=>`${p.name}${playerSymbols(p).replace(' 🔒','')}`).join('\n')}`).join('\n\n')}
 function exportGroupsPNG(){if(!currentGroups)return;const groups=currentGroups;const cardW=360, pad=28, titleH=70, lineH=34, gap=20, cols=Math.min(2,groups.length), rows=Math.ceil(groups.length/cols);const heights=groups.map(g=>titleH+Math.max(1,g.length)*lineH+pad);const rowHeights=[];for(let r=0;r<rows;r++)rowHeights.push(Math.max(...groups.slice(r*cols,(r+1)*cols).map(g=>titleH+Math.max(1,g.length)*lineH+pad)));const canvas=document.createElement('canvas');canvas.width=cols*cardW+(cols+1)*gap;canvas.height=70+rowHeights.reduce((a,b)=>a+b,0)+(rows+1)*gap;const ctx=canvas.getContext('2d');ctx.fillStyle='#ffffff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.fillStyle='#111827';ctx.font='bold 28px Arial';ctx.fillText(els.distName.value.trim()||'Répartition',gap,44);let y=70+gap;groups.forEach((g,i)=>{const col=i%cols,row=Math.floor(i/cols);let yy=70+gap+rowHeights.slice(0,row).reduce((a,b)=>a+b,0)+row*gap;let x=gap+col*(cardW+gap);ctx.fillStyle='#f8fafc';ctx.strokeStyle=['#2563eb','#16a34a','#f59e0b','#dc2626','#7c3aed','#0891b2','#db2777','#65a30d','#ea580c','#4f46e5'][i%10];ctx.lineWidth=4;ctx.roundRect(x,yy,cardW,rowHeights[row],14,14);ctx.fill();ctx.stroke();ctx.fillStyle=ctx.strokeStyle;ctx.font='bold 21px Arial';ctx.fillText(`Groupe ${i+1} (${g.length})`,x+18,yy+34);ctx.fillStyle='#111827';ctx.font='18px Arial';sortPlayersForDisplay(g).forEach((p,j)=>{const l=level(p.level),c=['#16a34a','#2563eb','#f59e0b','#dc2626','#7c3aed','#0891b2','#db2777','#65a30d','#ea580c','#4f46e5'][levelIndex(p.level)%10];ctx.fillStyle=c;ctx.beginPath();ctx.arc(x+24,yy+58+j*lineH,7,0,Math.PI*2);ctx.fill();ctx.fillStyle='#111827';ctx.fillText(`${p.name}${p.goalkeeper?' 🧤':''}`,x+42,yy+64+j*lineH)})});canvas.toBlob(blob=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=(els.distName.value.trim()||'repartition').replace(/[^a-z0-9_-]+/gi,'_')+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)})}
@@ -608,7 +615,8 @@ async function copyGroupsText(){if(!currentGroups)return;const title=els.distNam
 function renderResult(){if(!currentGroups)return;if(els.distType.value==='manual'){renderManual();return}
 const warning=els.distType.value==='level'?levelGoalkeeperWarnings(currentGroups):'';
 const total=currentGroups.reduce((s,g)=>s+g.length,0);
-els.result.innerHTML=`<div class="card result-card"><div class="subhead"><h2 id="resultTitle" tabindex="-1">Les groupes <span class="count">${total} joueur${total>1?'s':''}</span></h2></div>${takeProblem()}${warning}${resultAlerts()}${restrictionsToggle()}<p class="small muted hint">Touche un joueur pour le déplacer, le verrouiller 🔒 ou le retirer.</p><div class="group-grid">${groupMarkup(currentGroups,true)}</div><div class="actions result-actions"><button type="button" id="btnSaveCurrent" class="primary">💾 Enregistrer</button><button type="button" id="btnCleanResult">📺 Affichage match</button><button type="button" id="btnOpenShare">📤 Partager…</button><button type="button" id="btnRegenerate">🔄 Régénérer</button></div></div>`;
+els.result.innerHTML=`<div class="card result-card"><div class="subhead"><h2 id="resultTitle" tabindex="-1">Les groupes <span class="count">${total} joueur${total>1?'s':''}</span></h2></div>${takeProblem()}${warning}${resultAlerts()}${restrictionsToggle()}${balanceLine()}<p class="small muted hint">Touche un joueur pour le déplacer, le verrouiller 🔒 ou le retirer.</p><div class="group-grid${dealNext?' deal':''}">${groupMarkup(currentGroups,true)}</div><div class="actions result-actions"><button type="button" id="btnSaveCurrent" class="primary">💾 Enregistrer</button><button type="button" id="btnCleanResult">📺 Affichage match</button><button type="button" id="btnOpenShare">📤 Partager…</button><button type="button" id="btnRegenerate">🔄 Régénérer</button></div></div>`;
+dealNext=false;
 bindResultCommon();
 $('#btnRegenerate').addEventListener('click',generate);$('#btnPlaceMissing')?.addEventListener('click',()=>completeManual(els.distType.value==='level'?'level':'balanced'));
 $$('#result [data-player-sheet]').forEach(b=>b.addEventListener('click',()=>openPlayerSheet(b.dataset.playerSheet)));
@@ -628,6 +636,7 @@ function generate(){
  const next=generateGroups(players,n,type);
  if(!next){showProblem('Impossible de respecter toutes les règles « jamais ensemble » avec ce nombre de groupes.',players);return}
  currentGroups=next;
+ dealNext=true;
  renderResult();
  if(before.groups&&type!=='manual')offerUndo(before,'Nouvelle répartition.');
 }
@@ -643,7 +652,7 @@ function regenerateKeepingLocks(players,n,type){
  if(type==='level'){const next=lockedByGroup.map(g=>[...g]);if(fillByLevel(next,targets,unlocked))result=next;}
  else result=generateBalancedGroups(unlocked,n,{reserved:targets.map((t,i)=>t-lockedByGroup[i].length),base:lockedByGroup});
  if(!result){showProblem('Impossible de régénérer sans mettre ensemble deux joueurs à séparer (en tenant compte des joueurs verrouillés 🔒).',players);return;}
- currentGroups=result; renderResult();
+ currentGroups=result; dealNext=true; renderResult();
 }
 function saveCurrent(){
  const miss=unplacedPlayers(),d=$('#saveDialog');
@@ -798,7 +807,7 @@ window.GFApp={
 };
 
 /* ===== V30 : page Créer pensée pour le terrain ===== */
-let attendanceOpen=true, lastRetry=null, problemMsg=null, draftSaved=false, sheetPlayerId=null;
+let dealNext=false, attendanceOpen=true, lastRetry=null, problemMsg=null, draftSaved=false, sheetPlayerId=null;
 const DRAFT_KEY='groupes-foot-draft-v1';
 const TYPE_HELP={level:'Les plus forts ensemble : groupe 1 = meilleur niveau, puis décroissant.',balanced:'Chaque groupe a le même niveau moyen, gardiens répartis.',manual:'Tu places toi-même les joueurs ; l’appli peut compléter le reste.'};
 function renderSetup(){
