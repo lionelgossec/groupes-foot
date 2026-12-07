@@ -190,3 +190,16 @@ input[type=checkbox],input[type=radio]{min-height:0}
 }
 @keyframes sheetUp{from{transform:translateY(24px);opacity:.6}to{transform:none;opacity:1}}
 @media(prefers-reduced-motion:reduce){dialog.sheet[open]{animation:none}}
+/* V30 bolder : chaque groupe a une identité franche (sa couleur, son numéro) */
+.group.bold-group{padding:0;border:2px solid var(--group-color);border-top:2px solid var(--group-color)!important;border-radius:14px;box-shadow:0 2px 8px #0000000f;overflow:hidden}
+.group-band{display:flex;align-items:center;gap:10px;margin:0;padding:8px 12px 8px 10px;background:var(--group-color);color:var(--group-ink)}
+.group-num{font-size:2.1rem;font-weight:900;line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums;min-width:.9em;text-align:center}
+.group-label{font-size:.78rem;font-weight:800;text-transform:uppercase;letter-spacing:.06em;opacity:.9;flex:1}
+.group-count{font-size:.8rem;font-weight:800;padding:3px 8px;border-radius:999px;background:color-mix(in srgb,var(--group-ink) 16%,transparent);white-space:nowrap}
+.bold-group ul{padding:6px 6px 8px}
+.bold-group .player-row{font-size:1rem}
+.bold-group .player-row .player-text{font-weight:650}
+.clean-result .bold-group .player-row.static{font-size:1.08rem;min-height:38px}
+@media(max-width:430px){.group.bold-group{padding:0}.group-band{padding:6px 8px;gap:7px}.group-num{font-size:1.75rem}.group-label{font-size:.7rem}.group-count{font-size:.72rem;padding:2px 6px}.bold-group ul{padding:4px 3px 6px}}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media(max-width:430px){.group-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.group-band{justify-content:space-between}}
