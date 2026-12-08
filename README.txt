@@ -1,4 +1,6 @@
-GROUPES FOOT V30
+GROUPES FOOT V31
+
+V31 : copier / partager les groupes = une ligne par groupe (« Groupe 1 : Léo, Adam, Zoé »), sans aucun emoji.
 
 V30 : page « Créer » pensée pour le terrain (d'une main, sur téléphone)
 - rien ne se perd : présents, réglages et groupes en cours sont gardés automatiquement (même si le téléphone ferme l'appli) ; un bandeau propose de reprendre ou d'effacer une répartition non enregistrée ;
